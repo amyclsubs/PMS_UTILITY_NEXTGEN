@@ -5,8 +5,12 @@
     var isEdit = ViewBag.IsEdit ?? false;
     var zones = ViewBag.Zones as List<dynamic> ?? new List<dynamic>();
     var accessRightsBinary = Model.access_rights ?? "";
+    var vacantParkings = ViewBag.VacantParkings as List<dynamic> ?? new List<dynamic>();
+    string currentParkingNo = ViewBag.CurrentParkingNo as string ?? "";
     // Get duplicate plate numbers from ViewBag
     var duplicatePlateNumbers = ViewBag.DuplicatePlateNumbers as HashSet<string> ?? new HashSet<string>();
+    var parkingMap = ViewBag.ParkingMap as Dictionary<string, string> ?? new Dictionary<string, string>();
+    var notifOffIds = ViewBag.NotifOffIds as HashSet<string> ?? new HashSet<string>();
     // Find duplicate Owner Contact numbers
     var ownerContactGroups = cardList
         .Where(c => !string.IsNullOrEmpty(c.car_owner_contact_no))
@@ -106,6 +110,34 @@
                     <div class="col-md-1">
                         <label class="form-label">Expiry</label>
                         <input asp-for="expiry_date" type="date" class="form-control form-control-sm" />
+                    </div>
+                </div>
+
+                <!-- Row: Parking Allocation (vacant only) -->
+                <div class="row mb-3">
+                    <div class="col-md-3">
+                        <label class="form-label">Owner Email</label>
+                        <input asp-for="car_owner_email" type="email" class="form-control form-control-sm" />
+                        <div class="form-check mt-1">
+                            <input class="form-check-input" type="checkbox" name="send_notification" value="true" id="sendNotification"
+                                   @(((bool?)ViewBag.NotificationsEnabled ?? true) ? "checked" : "") />
+                            <input type="hidden" name="send_notification" value="false" />
+                            <label class="form-check-label small" for="sendNotification">Send Notifications (Card &amp; Company)</label>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Allocate Parking (Vacant only)</label>
+                        <select name="allocated_parking_no" id="parkingDropdown" class="form-control form-control-sm">
+                            <option value="">-- No Parking --</option>
+                            @foreach (var vp in vacantParkings)
+                            {
+                                string vpNo = vp.parking_no;
+                                string vpZone = vp.zone_name;
+                                string vpText = string.IsNullOrEmpty(vpZone) ? vpNo : vpNo + " (" + vpZone + ")";
+                                bool vpSelected = !string.IsNullOrEmpty(currentParkingNo) && vpNo == currentParkingNo;
+                                <option value="@vpNo" selected="@vpSelected">@vpText</option>
+                            }
+                        </select>
                     </div>
                 </div>
 
@@ -327,6 +359,9 @@
                         <th>Created On</th>
                         <th>Updated By</th>
                         <th>Updated On</th>
+                        <th>Parking No</th>
+                        <th>Owner Email</th>
+                        <th>Notifications</th>                        
                         <th>Actions</th>
                     </tr>
                 </thead>
@@ -428,7 +463,31 @@
                             <td>@(c.created_on?.ToString() ?? "-")</td>
                             <td>@c.updated_by</td>
                             <td>@(c.updated_on?.ToString() ?? "-")</td>
-                            <td style="white-space: nowrap;">
+                            <td style="text-align: center;">
+                                @{
+                                    var cParking = "";
+                                    if (parkingMap.TryGetValue(c.id.ToString(), out var pv)) { cParking = pv; }
+                                }
+                                @if (!string.IsNullOrEmpty(cParking))
+                                {
+                                    <strong class="text-success">@cParking</strong>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">-</span>
+                                }
+                            </td>
+                            <td>@c.car_owner_email</td>
+                            <td style="text-align: center;">
+                                @if (notifOffIds.Contains(c.id.ToString()))
+                                {
+                                    <span style="background-color: #dc3545; color: white; font-weight: bold; padding: 3px 6px; font-size: 9px; border-radius: 3px; display: inline-block;">OFF</span>
+                                }
+                                else
+                                {
+                                    <span style="background-color: #28a745; color: white; font-weight: bold; padding: 3px 6px; font-size: 9px; border-radius: 3px; display: inline-block;">ON</span>
+                                }
+                            </td>                            <td style="white-space: nowrap;">
                                 @if (ViewBag.CanWrite == true)
                                 {
                                 <a href="@Url.Action("CardRegistration", "UserManagement", new { id = c.id })"
@@ -760,7 +819,16 @@
                 </button>
 
                 <hr />
-                <h6 class="text-primary">Step 2: Enter the cards (tip: paste rows copied from Excel into any cell)</h6>
+                    <h6 class="text-primary">Step 2: Enter the cards (tip: paste rows copied from Excel into any cell)</h6>
+                    <div class="d-flex gap-2 mb-2 align-items-center">
+                        <a class="btn btn-outline-success btn-sm" href="/UserManagement/DownloadBulkCardTemplate">
+                            <i class="fas fa-download"></i> Download Excel Format
+                        </a>
+                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="document.getElementById('bulkImportFile').click()">
+                            <i class="fas fa-file-import"></i> Import Excel
+                        </button>
+                        <input type="file" id="bulkImportFile" accept=".xlsx" style="display:none" onchange="bulkImportExcel(this)" />
+                    </div>
                 <fieldset id="bulkGridFields" disabled>
                     <table class="bulk-table">
                         <thead>
@@ -770,8 +838,11 @@
                                 <th>Card Name</th>
                                 <th>Card Holder</th>
                                 <th>Owner Contact</th>
-                                <th>LPR No</th>
-                                <th></th>
+                                    <th>LPR No</th>
+                                    <th>Owner Email</th>
+                                    <th>Parking No</th>
+                                    <th>Notifications</th>
+                                    <th></th>
                             </tr>
                         </thead>
                         <tbody id="bulkTbody"></tbody>
@@ -806,7 +877,10 @@
             '<td><input class="form-control form-control-sm bulk-in bulk-cardname" /></td>' +
             '<td><input class="form-control form-control-sm bulk-in bulk-holder" /></td>' +
             '<td><input class="form-control form-control-sm bulk-in bulk-contact" /></td>' +
-            '<td><input class="form-control form-control-sm bulk-in bulk-plate" /></td>' +
+                    '<td><input class="form-control form-control-sm bulk-in bulk-plate" /></td>' +
+                    '<td><input class="form-control form-control-sm bulk-in bulk-email" /></td>' +
+                    '<td><input class="form-control form-control-sm bulk-in bulk-parking" /></td>' +
+                    '<td><select class="form-control form-control-sm bulk-in bulk-notif"><option value="ON">ON</option><option value="OFF">OFF</option></select></td>' +
             '<td style="text-align:center;"><button type="button" class="btn btn-danger btn-sm" onclick="bulkRemoveRow(this)">&times;</button></td>';
     }
 
@@ -872,7 +946,68 @@
         bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkCardModal')).show();
     }
 
-    function bulkSubCoChange() {
+            function bulkSetCell(tr, cls, val) {
+                    var el = tr.querySelector('.' + cls);
+                    if (!el) return;
+                    if (cls === 'bulk-notif') {
+                        var u = (val || '').toString().trim().toUpperCase();
+                        el.value = (u === 'OFF' || u === '0' || u === 'NO' || u === 'FALSE') ? 'OFF' : 'ON';
+                    } else {
+                        el.value = val || '';
+                    }
+                }
+
+                async function bulkImportExcel(input) {
+                    var file = input.files && input.files[0];
+                    if (!file) return;
+
+                    var fd = new FormData();
+                    fd.append('file', file);
+
+                    try {
+                        var response = await fetch('/UserManagement/ImportBulkCardExcel', { method: 'POST', body: fd });
+                        var result = await response.json();
+
+                        if (!result.success) { alert(result.message || 'Import failed.'); return; }
+
+                        var data = result.rows || [];
+                        if (data.length === 0) { alert('No data rows found in the Excel file.'); return; }
+
+                        bulkClearErrors();
+
+                        var tbody = document.getElementById('bulkTbody');
+
+                        // remove empty rows before importing
+                        Array.from(tbody.querySelectorAll('tr')).forEach(function (tr) {
+                            var hasData = Array.from(tr.querySelectorAll('.bulk-in')).some(function (i) {
+                                return i.tagName !== 'SELECT' && i.value.trim() !== '';
+                            });
+                            if (!hasData) tr.remove();
+                        });
+
+                        data.forEach(function (d) {
+                            bulkAddRows(1);
+                            var tr = tbody.lastElementChild;
+                            bulkSetCell(tr, 'bulk-cardno', d.cardno);
+                            bulkSetCell(tr, 'bulk-cardname', d.cardname);
+                            bulkSetCell(tr, 'bulk-holder', d.holder);
+                            bulkSetCell(tr, 'bulk-contact', d.contact);
+                            bulkSetCell(tr, 'bulk-plate', d.plate);
+                            bulkSetCell(tr, 'bulk-email', d.email);
+                            bulkSetCell(tr, 'bulk-parking', d.parking);
+                            bulkSetCell(tr, 'bulk-notif', d.notif);
+                        });
+
+                        bulkRenumber();
+                        if (result.truncated) alert('Only the first 500 rows were imported.');
+                    } catch (err) {
+                        alert('Error: ' + err.message);
+                    } finally {
+                        input.value = '';
+                    }
+                }
+
+                function bulkSubCoChange() {
         var id = document.getElementById('bulkSubCo').value;
         document.getElementById('bulkCompanyName').value = '';
         document.getElementById('bulkCardType').value = '';
@@ -899,7 +1034,7 @@
         if (!text || (text.indexOf('\n') < 0 && text.indexOf('\t') < 0)) return;
         e.preventDefault();
 
-        var cols = ['bulk-cardno', 'bulk-cardname', 'bulk-holder', 'bulk-contact', 'bulk-plate'];
+                var cols = ['bulk-cardno', 'bulk-cardname', 'bulk-holder', 'bulk-contact', 'bulk-plate', 'bulk-email', 'bulk-parking', 'bulk-notif'];
         var startCol = 0;
         cols.forEach(function (c, i) { if (target.classList.contains(c)) startCol = i; });
 
@@ -913,7 +1048,7 @@
             if (!tr) { bulkAddRows(1); tr = tbody.lastElementChild; }
             line.split('\t').forEach(function (val, ci) {
                 var col = startCol + ci;
-                if (col < cols.length) tr.querySelector('.' + cols[col]).value = val.trim();
+                        if (col < cols.length) bulkSetCell(tr, cols[col], val.trim());
             });
             tr = tr.nextElementSibling;
         });
@@ -933,9 +1068,12 @@
                 CardName: v('.bulk-cardname'),
                 OwnerName: v('.bulk-holder'),
                 OwnerContact: v('.bulk-contact'),
-                PlateNo: v('.bulk-plate')
+                        PlateNo: v('.bulk-plate'),
+                        OwnerEmail: v('.bulk-email'),
+                        ParkingNo: v('.bulk-parking'),
+                        Notifications: v('.bulk-notif')
             };
-            if (row.CardNo || row.CardName || row.OwnerName || row.OwnerContact || row.PlateNo) rows.push(row);
+                    if (row.CardNo || row.CardName || row.OwnerName || row.OwnerContact || row.PlateNo || row.OwnerEmail || row.ParkingNo) rows.push(row);
         });
 
         if (rows.length === 0) { alert('Please enter at least one card.'); return; }
