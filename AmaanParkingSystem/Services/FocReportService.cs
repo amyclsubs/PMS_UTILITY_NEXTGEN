@@ -89,7 +89,19 @@ namespace AmaanParkingSystem.Services
                   )
             ORDER BY X.[entry_time] DESC
         ) N2        LEFT JOIN [AMAAN_PMS].[dbo].[db_tbl_15_car_exited] E
-            ON T.[cardname] = E.[card_name] 
+            ON (
+    (
+        T.[cardname] IS NOT NULL AND LTRIM(RTRIM(T.[cardname])) <> ''
+        AND T.[cardname] = E.[card_name]
+    )
+    OR
+    (
+        (T.[cardname] IS NULL OR LTRIM(RTRIM(T.[cardname])) = '')
+        AND E.[car_plate_no] IS NOT NULL
+        AND LTRIM(RTRIM(E.[car_plate_no])) <> ''
+        AND UPPER(REPLACE(E.[car_plate_no], ' ', '')) = UPPER(REPLACE(COALESCE(N.[car_plate_no], N2.[car_plate_no]), ' ', ''))
+    )
+) 
             AND (
                 (E.[validation_time] BETWEEN DATEADD(second, -2, T.[validation_time]) AND DATEADD(second, 2, T.[validation_time]))
                 OR 
@@ -116,7 +128,8 @@ namespace AmaanParkingSystem.Services
             var result = await connection.QueryAsync<dynamic>(
     new CommandDefinition(
         query,
-        new {
+        new
+        {
             StartDate = startDate.Date,
             EndDate = endDate.Date,
             PaymentSources = paymentSources
