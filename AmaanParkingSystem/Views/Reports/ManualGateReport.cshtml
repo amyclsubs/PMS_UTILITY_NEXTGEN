@@ -159,6 +159,30 @@
                         </div>
                     </div>
 
+                    <!-- Summary: Device x Event -->
+                    <div class="row mb-4">
+                        <div class="col-md-12">
+                            <h6 class="mb-2"><i class="fas fa-table me-2"></i>Summary by Device and Event</h6>
+                            <div class="table-responsive">
+                                <table class="table table-bordered table-sm mb-0" id="summaryTable">
+                                    <thead class="table-dark">
+                                        <tr>
+                                            <th>Device</th>
+                                            <th class="text-center">Open</th>
+                                            <th class="text-center">Close</th>
+                                            <th class="text-center">Capture</th>
+                                            <th class="text-center summary-other d-none">Other</th>
+                                            <th class="text-center">Total</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="summaryBody">
+                                        <tr><td colspan="5" class="text-center text-muted">No data</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Export Button -->
                     <div class="row mb-3">
                         <div class="col-md-12">
@@ -342,7 +366,61 @@
                 });
             }
 
+            function renderSummary(data) {
+                const body = document.getElementById('summaryBody');
+                const otherCols = document.querySelectorAll('.summary-other');
+
+                if (!data || data.length === 0) {
+                    otherCols.forEach(c => c.classList.add('d-none'));
+                    body.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No records found for the selected period</td></tr>';
+                    return;
+                }
+
+                const byDevice = {};
+                const grand = { open: 0, close: 0, capture: 0, other: 0, total: 0 };
+
+                data.forEach(function (item) {
+                    const dev = item.device || '-';
+                    const op = (item.operation || '').toLowerCase();
+                    const key = op.includes('open') ? 'open'
+                              : op.includes('close') ? 'close'
+                              : op.includes('capture') ? 'capture'
+                              : 'other';
+
+                    if (!byDevice[dev]) byDevice[dev] = { open: 0, close: 0, capture: 0, other: 0, total: 0 };
+                    byDevice[dev][key]++;
+                    byDevice[dev].total++;
+                    grand[key]++;
+                    grand.total++;
+                });
+
+                const showOther = grand.other > 0;
+                otherCols.forEach(c => c.classList.toggle('d-none', !showOther));
+
+                const cell = v => `<td class="text-center">${v}</td>`;
+                const otherCell = v => showOther ? cell(v) : '';
+
+                let html = '';
+                Object.keys(byDevice).sort().forEach(function (dev) {
+                    const r = byDevice[dev];
+                    html += `<tr>
+                        <td><span class="device-badge ${getDeviceClass(dev)}">${dev}</span></td>
+                        ${cell(r.open)}${cell(r.close)}${cell(r.capture)}${otherCell(r.other)}
+                        <td class="text-center"><strong>${r.total}</strong></td>
+                    </tr>`;
+                });
+
+                html += `<tr class="table-secondary fw-bold">
+                    <td>Total</td>
+                    ${cell(grand.open)}${cell(grand.close)}${cell(grand.capture)}${otherCell(grand.other)}
+                    <td class="text-center">${grand.total}</td>
+                </tr>`;
+
+                body.innerHTML = html;
+            }
+
             function displayReportData(data) {
+                renderSummary(data);
                 if (!data || data.length === 0) {
                     document.getElementById('tableBody').innerHTML = `
                         <tr><td colspan="6" class="text-center text-muted">

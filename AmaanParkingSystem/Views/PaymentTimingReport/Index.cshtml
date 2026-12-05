@@ -1,0 +1,521 @@
+﻿@{
+    ViewData["Title"] = "Payment Timing Report";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<style>
+    .status-badge {
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        border-radius: 6px;
+        display: inline-block;
+        white-space: nowrap;
+    }
+
+    .status-before { background-color: #28a745; color: #fff; }
+    .status-atexit { background-color: #ffc107; color: #212529; }
+    .status-nopay  { background-color: #6c757d; color: #fff; }
+    .status-check  { background-color: #dc3545; color: #fff; }
+
+    .repeat-badge {
+        background-color: #6f42c1;
+        color: #fff;
+        border-radius: 6px;
+        padding: 3px 8px;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .summary-card {
+        cursor: pointer;
+        border: 2px solid transparent !important;
+        transition: border-color .15s ease, transform .15s ease;
+    }
+
+    .summary-card:hover { transform: translateY(-2px); }
+    .summary-card.selected { border-color: #3b7dd6 !important; }
+    .summary-card h3 { margin: 0; }
+
+    #paymentTable td, #repeatTable td { vertical-align: middle; white-space: nowrap; }
+</style>
+
+<div class="container-fluid mt-4">
+    <div class="row">
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0"><i class="fas fa-stopwatch me-2"></i>Payment Timing Report</h5>
+                </div>
+                <div class="card-body">
+
+                    <!-- Filter Section -->
+                    <div class="row mb-3">
+                        <div class="col-md-12 d-flex flex-wrap gap-2 align-items-center">
+                            <div class="btn-group" role="group" id="filterGroup">
+                                <button type="button" class="btn btn-outline-primary active" id="btnToday" onclick="filterReport('today')">
+                                    <i class="fas fa-calendar-day me-1"></i>Today
+                                </button>
+                                <button type="button" class="btn btn-outline-primary" id="btnYesterday" onclick="filterReport('yesterday')">
+                                    <i class="fas fa-calendar-minus me-1"></i>Yesterday
+                                </button>
+                                <button type="button" class="btn btn-outline-primary" id="btnLastWeek" onclick="filterReport('lastweek')">
+                                    <i class="fas fa-calendar-week me-1"></i>Last Week
+                                </button>
+                                <button type="button" class="btn btn-outline-primary" id="btnLastMonth" onclick="filterReport('lastmonth')">
+                                    <i class="fas fa-calendar me-1"></i>Last Month
+                                </button>
+                            </div>
+
+                            <button type="button" class="btn btn-outline-primary" id="btnDateRange" onclick="toggleDateRange()">
+                                <i class="fas fa-calendar-alt me-1"></i>Date Range
+                            </button>
+
+                            <span class="text-muted ms-2" id="dateRangeDisplay"></span>
+
+                            <button type="button" class="btn btn-success ms-auto" id="btnExport" onclick="exportExcel()">
+                                <i class="fas fa-file-excel me-1"></i>Export to Excel
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Date Range Picker -->
+                    <div class="row mb-3 d-none" id="dateRangeSection">
+                        <div class="col-md-3">
+                            <label for="startDate" class="form-label">Start Date</label>
+                            <input type="date" class="form-control" id="startDate" />
+                        </div>
+                        <div class="col-md-3">
+                            <label for="endDate" class="form-label">End Date</label>
+                            <input type="date" class="form-control" id="endDate" />
+                        </div>
+                        <div class="col-md-3 d-flex align-items-end">
+                            <button type="button" class="btn btn-primary me-2" onclick="applyDateRange()">
+                                <i class="fas fa-search me-1"></i>Apply
+                            </button>
+                            <button type="button" class="btn btn-secondary" onclick="cancelDateRange()">
+                                <i class="fas fa-times me-1"></i>Cancel
+                            </button>
+                        </div>
+                    </div>
+
+                    <p class="text-muted mb-3">
+                        <i class="fas fa-info-circle me-1"></i>
+                        Payment time is the validation time (or the latest revalidation time).
+                        A car that pays within <strong><span id="graceText">2 minutes</span></strong> of its exit time is counted as paid at exit.
+                        Click a card to filter the table.
+                    </p>
+
+                    <!-- Summary Cards -->
+                    <div class="row g-3 mb-4">
+                        <div class="col-6 col-md">
+                            <div class="card bg-light summary-card selected" data-cat="ALL" onclick="selectCategory('ALL')">
+                                <div class="card-body">
+                                    <h6 class="text-muted">Total Exits</h6>
+                                    <h3 id="cntTotal">0</h3>
+                                    <small class="text-muted">&nbsp;</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md">
+                            <div class="card bg-light summary-card" data-cat="BEFORE" onclick="selectCategory('BEFORE')">
+                                <div class="card-body">
+                                    <h6 class="text-muted">Paid Before Exit</h6>
+                                    <h3 class="text-success" id="cntBefore">0</h3>
+                                    <small class="text-muted" id="pctBefore">0%</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md">
+                            <div class="card bg-light summary-card" data-cat="ATEXIT" onclick="selectCategory('ATEXIT')">
+                                <div class="card-body">
+                                    <h6 class="text-muted">Paid at Exit</h6>
+                                    <h3 class="text-warning" id="cntAtExit">0</h3>
+                                    <small class="text-muted" id="pctAtExit">0%</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md">
+                            <div class="card bg-light summary-card" data-cat="NOPAY" onclick="selectCategory('NOPAY')">
+                                <div class="card-body">
+                                    <h6 class="text-muted">No Payment</h6>
+                                    <h3 class="text-secondary" id="cntNoPay">0</h3>
+                                    <small class="text-muted" id="pctNoPay">0%</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md">
+                            <div class="card bg-light summary-card" data-cat="CHECK" onclick="selectCategory('CHECK')">
+                                <div class="card-body">
+                                    <h6 class="text-muted">Data Check</h6>
+                                    <h3 class="text-danger" id="cntCheck">0</h3>
+                                    <small class="text-muted" id="pctCheck">0%</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Detail Table -->
+                    <h6 class="mb-1"><i class="fas fa-list me-2"></i><span id="detailTitle">All Exits</span></h6>
+                    <p class="text-muted small mb-2" id="rowsNote"></p>
+                    <div class="table-responsive mb-4">
+                        <table class="table table-striped table-hover table-bordered table-sm" id="paymentTable">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>Id</th>
+                                    <th>Plate No</th>
+                                    <th>Card No</th>
+                                    <th>Entry Time</th>
+                                    <th>Paid Time</th>
+                                    <th>Exit Time</th>
+                                    <th>Paid to Exit</th>
+                                    <th>Status</th>
+                                    <th>Paid Amount</th>
+                                    <th>Pay Mode</th>
+                                    <th>Exit Lane</th>
+                                    <th>Repeat</th>
+                                </tr>
+                            </thead>
+                            <tbody id="paymentBody">
+                                <tr>
+                                    <td colspan="12" class="text-center">
+                                        <div class="spinner-border text-primary" role="status">
+                                            <span class="visually-hidden">Loading...</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Repeated Cars -->
+                    <h6 class="mb-1"><i class="fas fa-redo me-2"></i>Repeated Cars <span class="badge bg-secondary" id="repeatCount">0</span></h6>
+                    <p class="text-muted small mb-2">Plates with more than one exit in the selected period. Blank and UNKNOWN plates are ignored.</p>
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover table-bordered table-sm" id="repeatTable">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>Plate No</th>
+                                    <th class="text-center">Visits</th>
+                                    <th class="text-center">Paid Before Exit</th>
+                                    <th class="text-center">Paid at Exit</th>
+                                    <th class="text-center">No Payment</th>
+                                    <th>First Exit</th>
+                                    <th>Last Exit</th>
+                                </tr>
+                            </thead>
+                            <tbody id="repeatBody">
+                                <tr><td colspan="7" class="text-center text-muted">No data</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            let currentFilter = 'today';
+            let currentStartDate = null;
+            let currentEndDate = null;
+            let currentCategory = 'ALL';
+
+            const filterBtnMap = {
+                'today':     'btnToday',
+                'yesterday': 'btnYesterday',
+                'lastweek':  'btnLastWeek',
+                'lastmonth': 'btnLastMonth'
+            };
+
+            const categoryLabels = {
+                'ALL':    'All Exits',
+                'BEFORE': 'Paid Before Exit',
+                'ATEXIT': 'Paid at Exit',
+                'NOPAY':  'No Payment',
+                'CHECK':  'Data Check (payment time after exit time)'
+            };
+
+            const statusInfo = {
+                'BEFORE': { cls: 'status-before', text: 'Paid Before Exit' },
+                'ATEXIT': { cls: 'status-atexit', text: 'Paid at Exit' },
+                'NOPAY':  { cls: 'status-nopay',  text: 'No Payment' },
+                'CHECK':  { cls: 'status-check',  text: 'Check Data' }
+            };
+
+            function esc(v) {
+                return String(v == null ? '' : v)
+                    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            }
+
+            function fmtDate(v) {
+                if (!v) return '-';
+                const d = new Date(v);
+                if (isNaN(d.getTime())) return '-';
+                return d.toLocaleString('en-GB', {
+                    day: '2-digit', month: 'short', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit', second: '2-digit'
+                });
+            }
+
+            function fmtGap(sec) {
+                if (sec == null) return '-';
+                const sign = sec < 0 ? '-' : '';
+                const s = Math.abs(sec);
+                const h = Math.floor(s / 3600);
+                const m = Math.floor((s % 3600) / 60);
+                const r = s % 60;
+                if (h > 0) return sign + h + 'h ' + m + 'm ' + r + 's';
+                if (m > 0) return sign + m + 'm ' + r + 's';
+                return sign + r + 's';
+            }
+
+            function pct(n, total) {
+                return total > 0 ? (n * 100 / total).toFixed(1) + '%' : '0%';
+            }
+
+            function postForm(url, params) {
+                return fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams(params)
+                }).then(r => r.json());
+            }
+
+            function baseParams() {
+                return {
+                    filterType: currentFilter,
+                    startDate:  currentStartDate || '',
+                    endDate:    currentEndDate || ''
+                };
+            }
+
+            function showError(bodyId, cols, message) {
+                document.getElementById(bodyId).innerHTML =
+                    '<tr><td colspan="' + cols + '" class="text-center text-danger">' +
+                    '<i class="fas fa-exclamation-triangle me-2"></i>' + esc(message) + '</td></tr>';
+            }
+
+            function setSelectedCard() {
+                document.querySelectorAll('.summary-card').forEach(function (c) {
+                    c.classList.toggle('selected', c.getAttribute('data-cat') === currentCategory);
+                });
+                document.getElementById('detailTitle').textContent = categoryLabels[currentCategory] || 'All Exits';
+            }
+
+            window.filterReport = function (filterType) {
+                currentFilter = filterType;
+                currentStartDate = null;
+                currentEndDate = null;
+
+                document.querySelectorAll('#filterGroup button').forEach(b => b.classList.remove('active'));
+                const activeBtn = document.getElementById(filterBtnMap[filterType]);
+                if (activeBtn) activeBtn.classList.add('active');
+
+                document.getElementById('dateRangeSection').classList.add('d-none');
+                document.getElementById('btnDateRange').classList.remove('active');
+
+                loadData(true);
+            };
+
+            window.toggleDateRange = function () {
+                const section = document.getElementById('dateRangeSection');
+                const btn = document.getElementById('btnDateRange');
+
+                section.classList.toggle('d-none');
+                btn.classList.toggle('active');
+
+                document.querySelectorAll('#filterGroup button').forEach(b => b.classList.remove('active'));
+
+                const today = new Date().toISOString().split('T')[0];
+                document.getElementById('startDate').value = today;
+                document.getElementById('endDate').value = today;
+            };
+
+            window.applyDateRange = function () {
+                const startDate = document.getElementById('startDate').value;
+                const endDate = document.getElementById('endDate').value;
+
+                if (!startDate || !endDate) { showPmsToast('warning', 'Date Range', 'Please select both start and end dates'); return; }
+                if (new Date(startDate) > new Date(endDate)) { showPmsToast('warning', 'Date Range', 'Start date cannot be greater than end date'); return; }
+
+                currentFilter = 'daterange';
+                currentStartDate = startDate;
+                currentEndDate = endDate;
+
+                loadData(true);
+            };
+
+            window.cancelDateRange = function () {
+                document.getElementById('dateRangeSection').classList.add('d-none');
+                document.getElementById('btnDateRange').classList.remove('active');
+                filterReport('today');
+            };
+
+            window.selectCategory = function (cat) {
+                currentCategory = cat;
+                setSelectedCard();
+                loadData(false);
+            };
+
+            window.exportExcel = function () {
+                const btn = document.getElementById('btnExport');
+                const original = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Exporting...';
+
+                fetch('@Url.Action("ExportExcel", "PaymentTimingReport")', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams(baseParams())
+                })
+                .then(function (r) {
+                    if (!r.ok) {
+                        return r.text().then(function (t) { throw new Error(t || 'Export failed'); });
+                    }
+                    const cd = r.headers.get('Content-Disposition') || '';
+                    const m = /filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(cd);
+                    const name = m ? decodeURIComponent(m[1]) : 'PaymentTimingReport.xlsx';
+                    return r.blob().then(function (b) { return { blob: b, name: name }; });
+                })
+                .then(function (f) {
+                    const url = URL.createObjectURL(f.blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = f.name;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                })
+                .catch(function (err) {
+                    showPmsToast('error', 'Export', err.message);
+                })
+                .finally(function () {
+                    btn.disabled = false;
+                    btn.innerHTML = original;
+                });
+            };
+
+            function renderSummary(s, graceSeconds) {
+                const total = s.total || 0;
+                document.getElementById('cntTotal').textContent = total;
+                document.getElementById('cntBefore').textContent = s.paid_before_exit;
+                document.getElementById('cntAtExit').textContent = s.paid_at_exit;
+                document.getElementById('cntNoPay').textContent = s.no_payment;
+                document.getElementById('cntCheck').textContent = s.data_check;
+                document.getElementById('pctBefore').textContent = pct(s.paid_before_exit, total);
+                document.getElementById('pctAtExit').textContent = pct(s.paid_at_exit, total);
+                document.getElementById('pctNoPay').textContent = pct(s.no_payment, total);
+                document.getElementById('pctCheck').textContent = pct(s.data_check, total);
+
+                if (graceSeconds != null) {
+                    const mins = graceSeconds / 60;
+                    document.getElementById('graceText').textContent =
+                        graceSeconds % 60 === 0 ? mins + (mins === 1 ? ' minute' : ' minutes') : graceSeconds + ' seconds';
+                }
+            }
+
+            function renderRows(rows) {
+                if (!rows || rows.length === 0) {
+                    document.getElementById('paymentBody').innerHTML =
+                        '<tr><td colspan="12" class="text-center text-muted"><i class="fas fa-info-circle me-2"></i>No records found for the selected period</td></tr>';
+                    return;
+                }
+
+                let html = '';
+                rows.forEach(function (r) {
+                    const st = statusInfo[r.category] || statusInfo['NOPAY'];
+                    const amount = r.paid_amount != null ? Number(r.paid_amount).toFixed(2) : '-';
+                    const repeat = r.visits > 1 ? '<span class="repeat-badge">Repeat x' + r.visits + '</span>' : '-';
+
+                    html += `
+                        <tr>
+                            <td><strong>${esc(r.id)}</strong></td>
+                            <td>${esc(r.car_plate_no) || '-'}</td>
+                            <td>${esc(r.cardno) || '-'}</td>
+                            <td>${fmtDate(r.entry_time)}</td>
+                            <td>${fmtDate(r.pay_time)}</td>
+                            <td>${fmtDate(r.exit_time)}</td>
+                            <td>${fmtGap(r.gap_sec)}</td>
+                            <td><span class="status-badge ${st.cls}">${st.text}</span></td>
+                            <td class="text-end">${amount}</td>
+                            <td>${esc(r.pay_mode) || '-'}</td>
+                            <td>${esc(r.exit_lane_name) || '-'}</td>
+                            <td>${repeat}</td>
+                        </tr>`;
+                });
+
+                document.getElementById('paymentBody').innerHTML = html;
+            }
+
+            function loadData(reloadRepeated) {
+                document.getElementById('paymentBody').innerHTML =
+                    '<tr><td colspan="12" class="text-center"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div></td></tr>';
+
+                const params = baseParams();
+                params.category = currentCategory;
+
+                postForm('@Url.Action("GetPaymentTimingData", "PaymentTimingReport")', params)
+                    .then(function (res) {
+                        if (!res.success) { showError('paymentBody', 12, res.message); return; }
+
+                        renderSummary(res.summary, res.graceSeconds);
+                        renderRows(res.data);
+                        document.getElementById('dateRangeDisplay').textContent = res.dateRange;
+                        document.getElementById('rowsNote').textContent = res.rowsCapped
+                            ? 'Showing the latest ' + res.maxRows + ' rows. The card counts above include every record.'
+                            : '';
+                    })
+                    .catch(function (err) { showError('paymentBody', 12, 'Error loading data: ' + err.message); });
+
+                if (reloadRepeated) loadRepeated();
+            }
+
+            function loadRepeated() {
+                document.getElementById('repeatBody').innerHTML =
+                    '<tr><td colspan="7" class="text-center"><div class="spinner-border spinner-border-sm text-primary" role="status"></div></td></tr>';
+
+                postForm('@Url.Action("GetRepeatedCars", "PaymentTimingReport")', baseParams())
+                    .then(function (res) {
+                        if (!res.success) { showError('repeatBody', 7, res.message); return; }
+
+                        document.getElementById('repeatCount').textContent = res.recordCount;
+
+                        if (!res.data || res.data.length === 0) {
+                            document.getElementById('repeatBody').innerHTML =
+                                '<tr><td colspan="7" class="text-center text-muted"><i class="fas fa-info-circle me-2"></i>No repeated cars in the selected period</td></tr>';
+                            return;
+                        }
+
+                        let html = '';
+                        res.data.forEach(function (r) {
+                            html += `
+                                <tr>
+                                    <td><strong>${esc(r.car_plate_no)}</strong></td>
+                                    <td class="text-center"><span class="repeat-badge">${r.visits}</span></td>
+                                    <td class="text-center">${r.paid_before_exit}</td>
+                                    <td class="text-center">${r.paid_at_exit}</td>
+                                    <td class="text-center">${r.no_payment}</td>
+                                    <td>${fmtDate(r.first_exit)}</td>
+                                    <td>${fmtDate(r.last_exit)}</td>
+                                </tr>`;
+                        });
+                        document.getElementById('repeatBody').innerHTML = html;
+                    })
+                    .catch(function (err) { showError('repeatBody', 7, 'Error loading repeated cars: ' + err.message); });
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', () => filterReport('today'));
+            } else {
+                filterReport('today');
+            }
+        })();
+    </script>
+}

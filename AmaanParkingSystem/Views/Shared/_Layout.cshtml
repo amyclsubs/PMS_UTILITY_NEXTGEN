@@ -511,6 +511,28 @@
             }
         }
 
+/* TAB BAR - NO HORIZONTAL SCROLL (tabs shrink to fit) */
+        .tab-bar {
+            overflow: hidden;
+        }
+
+        #tabsContainer {
+            overflow: hidden !important;
+            min-width: 0;
+        }
+
+        .tab-item {
+            flex: 0 1 200px;
+            min-width: 60px;
+            padding: 10px 8px;
+            gap: 5px;
+            overflow: hidden;
+        }
+
+            .tab-item.active {
+                flex-shrink: 0;
+            }
+
         /* BADGE STYLING */
         .badge {
             padding: 5px 10px;
@@ -718,6 +740,11 @@
                         </a>
                     </li>
                     <li class="sidebar-submenu-item">
+                        <a href="/PaymentTimingReport" class="sidebar-submenu-link" data-tab-title="Payment Timing" data-tab-icon="fas fa-stopwatch">
+                            <i class="fas fa-stopwatch"></i> Payment Timing
+                        </a>
+                    </li>
+                    <li class="sidebar-submenu-item">
                         <a href="/Reports/ManualGateReport" class="sidebar-submenu-link" data-tab-title="Manual Gate Report" data-tab-icon="fas fa-door-open">
                             <i class="fas fa-door-open"></i> Manual Gate Report
                         </a>
@@ -858,6 +885,9 @@
                         <span class="badge @roleBadgeClass ms-1" style="font-size:11px;">@operatorType</span>
                     }
                 </span>
+                <button type="button" id="closeAllTabsBtn" class="btn btn-outline-secondary btn-sm" onclick="closeAllTabs()" title="Close all tabs except Dashboard" style="display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 13px; white-space: nowrap;">
+                    <i class="fas fa-times-circle"></i> Close All
+                </button>
                 <a href="/Utility/Logout" class="btn btn-danger btn-sm" style="display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 13px; white-space: nowrap;">
                     <i class="fas fa-sign-out-alt"></i> Logout
                 </a>
@@ -1141,11 +1171,16 @@
         // OPTIMIZED TAB MANAGEMENT SYSTEM - NO LAG (ONE TAB PER MODULE)
         let openTabs = [];
         let isInitialized = false;
+        const PMS_DASHBOARD_KEY = '/Utility/Index';
 
         // --- helper: normalize any URL to a module tab key ---
                 function getTabKey(rawUrl) {
             const u = new URL(rawUrl, window.location.origin);
             let path = u.pathname;
+
+            // Dashboard: /Utility, /Utility/ and /Utility/Index are the same tab
+            const _dp = path.toLowerCase().replace(/\/+$/, '');
+            if (_dp === '/utility' || _dp === '/utility/index') return PMS_DASHBOARD_KEY;
 
             // Site Management (already working)
             if (path.startsWith('/Site/Index')) return '/Site/Index';
@@ -1194,7 +1229,7 @@
 
             const key = getTabKey(url);
             const tabIndex = openTabs.findIndex(tab => tab.url === key);
-            if (tabIndex === -1) return;
+            if (tabIndex === -1 || key === PMS_DASHBOARD_KEY) return;
 
             const isCurrentPage = getTabKey(window.location.href) === key;
 
@@ -1232,7 +1267,7 @@
             tabElement.innerHTML = `
                 <i class="${tab.icon} tab-icon"></i>
                 <span class="tab-title" title="${tab.title}">${tab.title}</span>
-                <span class="tab-close" onclick="closeTab('${tab.url}', event)">
+                <span class="tab-close" style="${tab.url === PMS_DASHBOARD_KEY ? 'display:none' : ''}" onclick="closeTab('${tab.url}', event)">
                     <i class="fas fa-times"></i>
                 </span>
             `;
@@ -1255,7 +1290,7 @@
                 tabElement.innerHTML = `
                     <i class="${tab.icon} tab-icon"></i>
                     <span class="tab-title" title="${tab.title}">${tab.title}</span>
-                    <span class="tab-close" onclick="closeTab('${tab.url}', event)">
+                    <span class="tab-close" style="${tab.url === PMS_DASHBOARD_KEY ? 'display:none' : ''}" onclick="closeTab('${tab.url}', event)">
                         <i class="fas fa-times"></i>
                     </span>
                 `;
@@ -1269,6 +1304,30 @@
             } else {
                 tabBar.innerHTML = '';
                 tabBar.appendChild(fragment);
+            }
+        }
+
+        // Removes duplicate tabs and keeps one pinned Dashboard tab at position 1
+        function pmsNormalizeTabs() {
+            const seen = {};
+            const clean = [];
+            openTabs.forEach(function (t) {
+                if (!t || !t.url) return;
+                const k = getTabKey(t.url);
+                if (k === PMS_DASHBOARD_KEY || seen[k]) return;
+                seen[k] = true;
+                clean.push({ url: k, title: t.title, icon: t.icon });
+            });
+            openTabs = [{ url: PMS_DASHBOARD_KEY, title: 'Dashboard', icon: 'fas fa-home' }].concat(clean);
+        }
+
+        // Closes every tab except the pinned Dashboard
+        function closeAllTabs() {
+            openTabs = [{ url: PMS_DASHBOARD_KEY, title: 'Dashboard', icon: 'fas fa-home' }];
+            try { localStorage.setItem('openTabs', JSON.stringify(openTabs)); } catch (e) { }
+            renderAllTabs();
+            if (getTabKey(window.location.href) !== PMS_DASHBOARD_KEY) {
+                window.location.href = PMS_DASHBOARD_KEY;
             }
         }
 
@@ -1298,6 +1357,7 @@
                            || document.title.split('-')[0]?.trim()
                            || 'Page';
             const currentIcon = 'fas fa-file';
+            pmsNormalizeTabs();
 
             if (!openTabs.find(tab => tab.url === currentKey)) {
                 openTabs.push({ url: currentKey, title: pageTitle, icon: currentIcon });
