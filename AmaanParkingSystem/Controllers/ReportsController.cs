@@ -11,6 +11,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
+using AmaanParkingSystem.Services;
+using ClosedXML.Excel;
 
 public class ReportsController : BaseController
 {
@@ -20,6 +23,122 @@ public class ReportsController : BaseController
     {
         _logger = logger;
     }
+    // Modified Plates Report
+    [HttpGet]
+    public IActionResult ModifiedPlates() => View("~/Views/Reports/ModifiedPlates.cshtml");
+
+    [HttpGet]
+    public IActionResult GetModifiedPlates(DateTime from, DateTime to)
+    {
+        try
+        {
+            var (rows, total) = LoadModifiedPlates(from, to);
+            return Json(new { success = true, total, data = rows });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error loading modified plates");
+            return Json(new { success = false, message = ex.Message });
+        }
+    }
+
+    [HttpGet]
+    public IActionResult ExportModifiedPlates(DateTime from, DateTime to) =>
+        File(BuildModifiedPlatesExcel(from, to),
+             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+             $"ModifiedPlates_{from:ddMMMyyyy}_to_{to:ddMMMyyyy}.xlsx");
+
+    [HttpPost]
+    public async Task<IActionResult> EmailModifiedPlates(DateTime from, DateTime to, string email,
+        [FromServices] EmailReportService mailer)
+    {
+        if (!(IsAdmin() || IsManager())) return ForbiddenJson();
+        try
+        {
+            await mailer.SendAttachmentAsync(email,
+                $"Modified Plates Report {from:dd-MMM-yyyy} to {to:dd-MMM-yyyy}",
+                BuildModifiedPlatesExcel(from, to),
+                $"ModifiedPlates_{from:ddMMMyyyy}_to_{to:ddMMMyyyy}.xlsx");
+            return Json(new { success = true, message = "Report sent." });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error emailing modified plates");
+            return Json(new { success = false, message = ex.Message });
+        }
+    }
+
+    private (List<ModifiedPlateRow> rows, int total) LoadModifiedPlates(DateTime from, DateTime to)
+    {
+        using var conn = new SqlConnection(GetDynamicConnectionString());
+        var p = new { from = from.Date, to = to.Date.AddDays(1) };
+
+        var rows = conn.Query<ModifiedPlateRow>(@"
+            SELECT 'Inside' AS Status, card_name AS CardName, cardno AS CardNo,
+                   OriginalPlate, car_plate_no AS Plate, entry_time AS EntryTime,
+                   NULL AS ExitTime, entry_lane_name AS EntryLane, NULL AS ExitLane,
+                   operator_name AS Operator
+            FROM [AMAAN_PMS].[dbo].[db_tbl_14_car_enterd]
+            WHERE IsModified = 1 AND entry_time >= @from AND entry_time < @to
+            UNION ALL
+            SELECT 'Exited', card_name, cardno, OriginalPlate, car_plate_no, entry_time,
+                   exit_time, entry_lane_name, exit_lane_name, operator_name
+            FROM [AMAAN_PMS].[dbo].[db_tbl_15_car_exited]
+            WHERE IsModified = 1 AND entry_time >= @from AND entry_time < @to
+            ORDER BY EntryTime DESC", p).ToList();
+
+        var total = conn.ExecuteScalar<int>(@"
+            SELECT
+              (SELECT COUNT(*) FROM [AMAAN_PMS].[dbo].[db_tbl_14_car_enterd] WHERE entry_time >= @from AND entry_time < @to) +
+              (SELECT COUNT(*) FROM [AMAAN_PMS].[dbo].[db_tbl_15_car_exited] WHERE entry_time >= @from AND entry_time < @to)", p);
+
+        return (rows, total);
+    }
+
+    private byte[] BuildModifiedPlatesExcel(DateTime from, DateTime to)
+    {
+        var (rows, total) = LoadModifiedPlates(from, to);
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Modified Plates");
+        ws.Cell(1, 1).Value = $"Modified Plates: {from:dd-MMM-yyyy} to {to:dd-MMM-yyyy}";
+        ws.Cell(2, 1).Value = $"Modified: {rows.Count} of {total} entries";
+        string[] h = { "Status", "Card Name", "Card No", "Original Plate", "Modified Plate",
+                       "Entry Time", "Exit Time", "Entry Lane", "Exit Lane", "Operator" };
+        for (int i = 0; i < h.Length; i++) ws.Cell(4, i + 1).Value = h[i];
+        ws.Row(1).Style.Font.Bold = true;
+        ws.Row(4).Style.Font.Bold = true;
+
+        int r = 5;
+        foreach (var x in rows)
+        {
+            string?[] v = { x.Status, x.CardName, x.CardNo, x.OriginalPlate, x.Plate,
+                            x.EntryTime?.ToString("dd-MMM-yyyy HH:mm:ss"),
+                            x.ExitTime?.ToString("dd-MMM-yyyy HH:mm:ss"),
+                            x.EntryLane, x.ExitLane, x.Operator };
+            for (int i = 0; i < v.Length; i++) ws.Cell(r, i + 1).SetValue(v[i] ?? "");
+            r++;
+        }
+        ws.Columns().AdjustToContents(4, r);
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    public class ModifiedPlateRow
+    {
+        public string? Status { get; set; }
+        public string? CardName { get; set; }
+        public string? CardNo { get; set; }
+        public string? OriginalPlate { get; set; }
+        public string? Plate { get; set; }
+        public DateTime? EntryTime { get; set; }
+        public DateTime? ExitTime { get; set; }
+        public string? EntryLane { get; set; }
+        public string? ExitLane { get; set; }
+        public string? Operator { get; set; }
+    }
+
     // Manual Gate Report
     [HttpGet]
     public IActionResult ManualGateReport()

@@ -89,6 +89,25 @@ namespace AmaanParkingSystem.Services
             );
         }
 
+        public async Task SendAttachmentAsync(string to, string subject, byte[] file, string fileName)
+        {
+            var s = await GetSmtpSettingsAsync();
+            using var client = new SmtpClient(s.server, s.port)
+            {
+                Credentials = new NetworkCredential(s.username, s.password),
+                EnableSsl = s.ssl
+            };
+            using var message = new MailMessage
+            {
+                From = new MailAddress(s.fromEmail, s.fromName),
+                Subject = subject,
+                Body = "Please find the attached report."
+            };
+            message.To.Add(to);
+            message.Attachments.Add(new Attachment(new MemoryStream(file), fileName));
+            await client.SendMailAsync(message);
+        }
+
         // ==========================
         // Test Email Connection
         // ==========================

@@ -1,0 +1,63 @@
+﻿@{
+    ViewData["Title"] = "Modified Plates";
+}
+<div class="container-fluid py-3">
+    <h4>Modified Plates</h4>
+    <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+        <div><label class="form-label">From</label><input type="date" id="mpFrom" class="form-control" value="@DateTime.Today.ToString("yyyy-MM-dd")"></div>
+        <div><label class="form-label">To</label><input type="date" id="mpTo" class="form-control" value="@DateTime.Today.ToString("yyyy-MM-dd")"></div>
+        <button id="mpLoad" class="btn btn-primary">Search</button>
+        <button id="mpDownload" class="btn btn-success">Download Excel</button>
+        @if (ViewBag.IsAdmin == true || ViewBag.IsManager == true)
+        {
+            <input type="email" id="mpEmail" class="form-control w-auto" placeholder="Email address">
+            <button id="mpShare" class="btn btn-secondary">Share by Email</button>
+        }
+    </div>
+    <div id="mpSummary" class="alert alert-info">Select dates and search.</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-striped table-bordered">
+            <thead><tr><th>Status</th><th>Card Name</th><th>Card No</th><th>Original Plate</th><th>Modified Plate</th><th>Entry Time</th><th>Exit Time</th><th>Entry Lane</th><th>Exit Lane</th><th>Operator</th></tr></thead>
+            <tbody id="mpBody"></tbody>
+        </table>
+    </div>
+</div>
+<script>
+(function () {
+    const $id = id => document.getElementById(id);
+    const query = () => new URLSearchParams({ from: $id('mpFrom').value, to: $id('mpTo').value });
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const time = v => v ? v.replace('T', ' ').substring(0, 19) : '';
+
+    async function load() {
+        $id('mpBody').innerHTML = '';
+        $id('mpSummary').textContent = 'Loading...';
+        const res = await (await fetch('/Reports/GetModifiedPlates?' + query())).json();
+        if (!res.success) { $id('mpSummary').textContent = res.message; return; }
+        const n = res.data.length;
+        const pct = res.total ? (n * 100 / res.total).toFixed(1) : '0.0';
+        const inside = res.data.filter(x => x.status === 'Inside').length;
+        $id('mpSummary').textContent = `Modified: ${n} of ${res.total} entries (${pct}%). Inside: ${inside}, Exited: ${n - inside}.`;
+        $id('mpBody').innerHTML = res.data.map(x => '<tr>' + [x.status, x.cardName, x.cardNo, x.originalPlate, x.plate,
+            time(x.entryTime), time(x.exitTime), x.entryLane, x.exitLane, x.operator]
+            .map(v => `<td>${esc(v)}</td>`).join('') + '</tr>').join('');
+    }
+
+    $id('mpLoad').onclick = load;
+    $id('mpDownload').onclick = () => window.location = '/Reports/ExportModifiedPlates?' + query();
+
+    const share = $id('mpShare');
+    if (share) share.onclick = async () => {
+        if (!$id('mpEmail').value || !$id('mpEmail').checkValidity()) { $id('mpSummary').textContent = 'Enter a valid email address.'; return; }
+        share.disabled = true;
+        const body = query();
+        body.set('email', $id('mpEmail').value);
+        try {
+            const res = await (await fetch('/Reports/EmailModifiedPlates', { method: 'POST', body })).json();
+            $id('mpSummary').textContent = res.message;
+        } finally { share.disabled = false; }
+    };
+
+    load();
+})();
+</script>
