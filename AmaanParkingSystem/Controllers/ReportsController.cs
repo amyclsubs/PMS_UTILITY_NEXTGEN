@@ -23,7 +23,155 @@ public class ReportsController : BaseController
     {
         _logger = logger;
     }
-    // Modified Plates Report
+    // Gate Payments Report (reads ONLY db_tbl_27_ANPR_dump): cars blocked at an exit gate and whether they then paid and exited.
+    // app.py marks the blocked dump rows "Paid at gate - exited | was: <reason>" when the car exits.
+    [HttpGet]
+    public IActionResult GatePayments() => View("~/Views/Reports/GatePayments.cshtml");
+
+    [HttpGet]
+    public IActionResult GetGatePayments(DateTime from, DateTime to, string? search = null, string? status = null)
+    {
+        try
+        {
+            var rows = LoadGatePayments(from, to, search, status);
+            return Json(new { success = true, data = rows });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error loading gate payments");
+            return Json(new { success = false, message = ex.Message });
+        }
+    }
+
+    [HttpGet]
+    public IActionResult ExportGatePayments(DateTime from, DateTime to, string? search = null, string? status = null) =>
+        File(BuildGatePaymentsExcel(from, to, search, status),
+             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+             $"GatePayments_{from:ddMMMyyyy}_to_{to:ddMMMyyyy}.xlsx");
+
+    [HttpPost]
+    public async Task<IActionResult> EmailGatePayments(DateTime from, DateTime to, string email, string? search, string? status,
+        [FromServices] EmailReportService mailer)
+    {
+        if (!(IsAdmin() || IsManager())) return ForbiddenJson();
+        try
+        {
+            await mailer.SendAttachmentAsync(email,
+                $"Gate Payments Report {from:dd-MMM-yyyy} to {to:dd-MMM-yyyy}",
+                BuildGatePaymentsExcel(from, to, search, status),
+                $"GatePayments_{from:ddMMMyyyy}_to_{to:ddMMMyyyy}.xlsx");
+            return Json(new { success = true, message = "Report sent." });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error emailing gate payments");
+            return Json(new { success = false, message = ex.Message });
+        }
+    }
+
+    private List<GatePaymentRow> LoadGatePayments(DateTime from, DateTime to, string? search, string? status)
+    {
+        using var conn = new SqlConnection(GetDynamicConnectionString());
+
+        var cols = conn.ExecuteScalar<int>(@"
+            SELECT COUNT(*) FROM [AMAAN_PMS].INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = 'db_tbl_27_ANPR_dump'
+              AND COLUMN_NAME IN ('Remarks', 'UpdatedAt')");
+        if (cols < 2)
+            throw new InvalidOperationException(
+                "db_tbl_27_ANPR_dump is missing the Remarks / UpdatedAt column. Run: " +
+                "ALTER TABLE [AMAAN_PMS].[dbo].[db_tbl_27_ANPR_dump] ADD Remarks NVARCHAR(300) NULL; " +
+                "ALTER TABLE [AMAAN_PMS].[dbo].[db_tbl_27_ANPR_dump] ADD UpdatedAt DATETIME NULL;");
+
+        var p = new
+        {
+            from = from.Date,
+            to = to.Date.AddDays(1),
+            s = (search ?? "").Trim(),
+            st = (status ?? "").Trim().ToLower()
+        };
+        return conn.Query<GatePaymentRow>(@"
+            WITH j AS (
+                SELECT d.Id AS DumpId,
+                       d.CaptureDateTime AS BlockedTime,
+                       d.DeviceType AS Lane,
+                       ISNULL(NULLIF(LTRIM(RTRIM(d.ModifiedPlate)), ''), d.PlateNumber) AS Plate,
+                       d.PlateNumber AS OcrPlate,
+                       d.Remarks AS BlockReason,
+                       CASE WHEN d.Remarks LIKE 'Paid at gate%' THEN 1 ELSE 0 END AS IsPaid,
+                       d.UpdatedAt
+                FROM [AMAAN_PMS].[dbo].[db_tbl_27_ANPR_dump] d
+                WHERE d.DeviceType LIKE 'Exit%'
+                  AND (d.Remarks LIKE 'Not validated%' OR d.Remarks LIKE 'Revalidation required%'
+                       OR d.Remarks LIKE 'Payment / balance not cleared%' OR d.Remarks LIKE 'Paid at gate%')
+                  AND d.CaptureDateTime >= @from AND d.CaptureDateTime < @to
+            ),
+            g AS (
+                SELECT j.*,
+                       CASE WHEN IsPaid = 1
+                            THEN CONCAT('E', Plate, '|', DATEDIFF(MINUTE, '2000-01-01', ISNULL(UpdatedAt, BlockedTime)) / 30)
+                            ELSE CONCAT('P', Plate, '|', DATEDIFF(MINUTE, '2000-01-01', BlockedTime) / 30) END AS Grp
+                FROM j
+            ),
+            r AS (
+                SELECT g.*,
+                       ROW_NUMBER() OVER (PARTITION BY Grp ORDER BY BlockedTime) AS rn,
+                       COUNT(*) OVER (PARTITION BY Grp) AS Attempts,
+                       MAX(UpdatedAt) OVER (PARTITION BY Grp) AS PaidTime
+                FROM g
+            )
+            SELECT DumpId, BlockedTime, Lane, Plate, OcrPlate, BlockReason, Attempts,
+                   CASE WHEN IsPaid = 1 THEN 'Paid & exited' ELSE 'Not exited' END AS Status,
+                   CASE WHEN IsPaid = 1 THEN PaidTime END AS PaidAt,
+                   CASE WHEN IsPaid = 1 AND PaidTime IS NOT NULL THEN DATEDIFF(SECOND, BlockedTime, PaidTime) END AS WaitSeconds
+            FROM r
+            WHERE rn = 1
+              AND (@s = '' OR Plate LIKE '%' + @s + '%' OR OcrPlate LIKE '%' + @s + '%')
+              AND (@st = '' OR (@st = 'paid' AND IsPaid = 1) OR (@st = 'unpaid' AND IsPaid = 0))
+            ORDER BY BlockedTime DESC", p).ToList();
+    }
+
+    private byte[] BuildGatePaymentsExcel(DateTime from, DateTime to, string? search, string? status)
+    {
+        var rows = LoadGatePayments(from, to, search, status);
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Gate Payments");
+        ws.Cell(1, 1).Value = $"Gate Payments: {from:dd-MMM-yyyy} to {to:dd-MMM-yyyy}";
+        ws.Cell(2, 1).Value = $"Paid & exited: {rows.Count(x => x.Status == "Paid & exited")}, Not exited: {rows.Count(x => x.Status != "Paid & exited")}";
+        string[] h = { "Blocked Time", "Lane", "Plate", "OCR Plate", "Block Reason", "Attempts", "Status", "Paid / Exit Time", "Waited (mm:ss)" };
+        for (int i = 0; i < h.Length; i++) ws.Cell(4, i + 1).Value = h[i];
+        ws.Row(1).Style.Font.Bold = true;
+        ws.Row(4).Style.Font.Bold = true;
+
+        int r = 5;
+        foreach (var x in rows)
+        {
+            string wait = x.WaitSeconds.HasValue ? $"{x.WaitSeconds.Value / 60}:{x.WaitSeconds.Value % 60:00}" : "";
+            string?[] v = { x.BlockedTime?.ToString("dd-MMM-yyyy HH:mm:ss"), x.Lane, x.Plate, x.OcrPlate, x.BlockReason,
+                            x.Attempts.ToString(), x.Status, x.PaidAt?.ToString("dd-MMM-yyyy HH:mm:ss"), wait };
+            for (int i = 0; i < v.Length; i++) ws.Cell(r, i + 1).SetValue(v[i] ?? "");
+            r++;
+        }
+        ws.Columns().AdjustToContents(4, r);
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    public class GatePaymentRow
+    {
+        public int DumpId { get; set; }
+        public DateTime? BlockedTime { get; set; }
+        public string? Lane { get; set; }
+        public string? Plate { get; set; }
+        public string? OcrPlate { get; set; }
+        public string? BlockReason { get; set; }
+        public int Attempts { get; set; }
+        public string? Status { get; set; }
+        public DateTime? PaidAt { get; set; }
+        public int? WaitSeconds { get; set; }
+    }
     [HttpGet]
     public IActionResult ModifiedPlates() => View("~/Views/Reports/ModifiedPlates.cshtml");
 

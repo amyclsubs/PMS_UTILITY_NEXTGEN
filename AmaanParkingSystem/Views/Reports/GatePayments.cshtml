@@ -1,0 +1,115 @@
+﻿@{
+    ViewData["Title"] = "Gate Payments";
+}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
+<div class="container-fluid py-3">
+    <h4>Gate Payments</h4>
+    <p class="text-muted mb-2">Cars stopped at an exit gate (not validated / payment not cleared) and whether they then paid and exited.</p>
+    <div class="d-flex flex-wrap gap-2 align-items-end mb-2">
+        <div><label class="form-label">From</label><input type="text" id="gpFrom" class="form-control" placeholder="dd-mmm-yyyy"></div>
+        <div><label class="form-label">To</label><input type="text" id="gpTo" class="form-control" placeholder="dd-mmm-yyyy"></div>
+        <div><label class="form-label">Search car</label><input type="text" id="gpSearch" class="form-control" placeholder="Plate" autocomplete="off"></div>
+        <div><label class="form-label">Status</label>
+            <select id="gpStatus" class="form-select">
+                <option value="">All</option>
+                <option value="paid">Paid &amp; exited</option>
+                <option value="unpaid">Not exited</option>
+            </select>
+        </div>
+        <button id="gpLoad" class="btn btn-primary">Search</button>
+        <button id="gpDownload" class="btn btn-success">Download Excel</button>
+        @if (ViewBag.IsAdmin == true || ViewBag.IsManager == true)
+        {
+            <input type="email" id="gpEmail" class="form-control w-auto" placeholder="Email address">
+            <button id="gpShare" class="btn btn-secondary">Share by Email</button>
+        }
+    </div>
+    <div class="mb-3">
+        <button class="btn btn-outline-primary btn-sm me-1 gp-quick" data-q="today">Today</button>
+        <button class="btn btn-outline-primary btn-sm me-1 gp-quick" data-q="week">This Week</button>
+        <button class="btn btn-outline-primary btn-sm me-1 gp-quick" data-q="month">This Month</button>
+        <button class="btn btn-outline-primary btn-sm gp-quick" data-q="3months">Last 3 Months</button>
+    </div>
+    <div id="gpSummary" class="alert alert-info">Select dates and search.</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-striped table-bordered">
+            <thead><tr><th>Blocked Time</th><th>Lane</th><th>Plate</th><th>Block Reason</th><th>Attempts</th><th>Status</th><th>Paid / Exit Time</th><th>Waited</th></tr></thead>
+            <tbody id="gpBody"></tbody>
+        </table>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+<script>
+(function () {
+    const $id = id => document.getElementById(id);
+    const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const fmt = v => {
+        if (!v) return '';
+        const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2}:\d{2})/);
+        return m ? `${m[3]}-${MON[+m[2] - 1]}-${m[1]} ${m[4]}` : v;
+    };
+    const wait = s => (s == null) ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+    const opts = { dateFormat: 'Y-m-d', altInput: true, altFormat: 'd-M-Y', allowInput: false };
+    const hasFp = typeof flatpickr === 'function';
+    const fpFrom = hasFp ? flatpickr('#gpFrom', opts) : null;
+    const fpTo = hasFp ? flatpickr('#gpTo', opts) : null;
+    if (!hasFp) { $id('gpFrom').type = 'date'; $id('gpTo').type = 'date'; }
+
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    function setRange(a, b) {
+        if (fpFrom) { fpFrom.setDate(a, false); fpTo.setDate(b, false); }
+        else { $id('gpFrom').value = iso(a); $id('gpTo').value = iso(b); }
+    }
+    function quick(q) {
+        const t = new Date(); t.setHours(0, 0, 0, 0);
+        let a = new Date(t);
+        if (q === 'week') a.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+        else if (q === 'month') a = new Date(t.getFullYear(), t.getMonth(), 1);
+        else if (q === '3months') a = new Date(t.getFullYear(), t.getMonth() - 3, t.getDate());
+        setRange(a, t);
+        document.querySelectorAll('.gp-quick').forEach(b => b.classList.toggle('active', b.dataset.q === q));
+        load();
+    }
+
+    const query = () => new URLSearchParams({ from: $id('gpFrom').value, to: $id('gpTo').value,
+        search: $id('gpSearch').value.trim(), status: $id('gpStatus').value });
+
+    async function load() {
+        $id('gpBody').innerHTML = '';
+        $id('gpSummary').textContent = 'Loading...';
+        const res = await (await fetch('/Reports/GetGatePayments?' + query())).json();
+        if (!res.success) { $id('gpSummary').textContent = res.message; return; }
+        const paid = res.data.filter(x => x.status === 'Paid & exited');
+        $id('gpSummary').textContent = `Blocked cars: ${res.data.length}. Paid & exited: ${paid.length}. Not exited: ${res.data.length - paid.length}.`;
+        $id('gpBody').innerHTML = res.data.map(x => '<tr>' + [fmt(x.blockedTime), x.lane,
+            (x.ocrPlate && x.ocrPlate !== x.plate) ? `${x.plate} (read: ${x.ocrPlate})` : x.plate,
+            x.blockReason, x.attempts, x.status, fmt(x.paidAt), wait(x.waitSeconds)]
+            .map(v => `<td>${esc(v)}</td>`).join('') + '</tr>').join('');
+    }
+
+    document.querySelectorAll('.gp-quick').forEach(b => b.onclick = () => quick(b.dataset.q));
+    $id('gpLoad').onclick = () => { document.querySelectorAll('.gp-quick').forEach(b => b.classList.remove('active')); load(); };
+    $id('gpStatus').onchange = load;
+    $id('gpDownload').onclick = () => window.location = '/Reports/ExportGatePayments?' + query();
+
+    let timer;
+    $id('gpSearch').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 350); });
+    $id('gpSearch').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(timer); load(); } });
+
+    const share = $id('gpShare');
+    if (share) share.onclick = async () => {
+        if (!$id('gpEmail').value || !$id('gpEmail').checkValidity()) { $id('gpSummary').textContent = 'Enter a valid email address.'; return; }
+        share.disabled = true;
+        const body = query();
+        body.set('email', $id('gpEmail').value);
+        try {
+            const res = await (await fetch('/Reports/EmailGatePayments', { method: 'POST', body })).json();
+            $id('gpSummary').textContent = res.message;
+        } finally { share.disabled = false; }
+    };
+
+    quick('today');
+})();
+</script>
