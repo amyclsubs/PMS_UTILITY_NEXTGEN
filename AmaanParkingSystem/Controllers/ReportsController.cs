@@ -28,11 +28,11 @@ public class ReportsController : BaseController
     public IActionResult ModifiedPlates() => View("~/Views/Reports/ModifiedPlates.cshtml");
 
     [HttpGet]
-    public IActionResult GetModifiedPlates(DateTime from, DateTime to)
+    public IActionResult GetModifiedPlates(DateTime from, DateTime to, string? search = null)
     {
         try
         {
-            var (rows, total) = LoadModifiedPlates(from, to);
+            var (rows, total) = LoadModifiedPlates(from, to, search);
             return Json(new { success = true, total, data = rows });
         }
         catch (Exception ex)
@@ -43,13 +43,13 @@ public class ReportsController : BaseController
     }
 
     [HttpGet]
-    public IActionResult ExportModifiedPlates(DateTime from, DateTime to) =>
-        File(BuildModifiedPlatesExcel(from, to),
+    public IActionResult ExportModifiedPlates(DateTime from, DateTime to, string? search = null) =>
+        File(BuildModifiedPlatesExcel(from, to, search),
              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
              $"ModifiedPlates_{from:ddMMMyyyy}_to_{to:ddMMMyyyy}.xlsx");
 
     [HttpPost]
-    public async Task<IActionResult> EmailModifiedPlates(DateTime from, DateTime to, string email,
+    public async Task<IActionResult> EmailModifiedPlates(DateTime from, DateTime to, string email, string? search,
         [FromServices] EmailReportService mailer)
     {
         if (!(IsAdmin() || IsManager())) return ForbiddenJson();
@@ -57,7 +57,7 @@ public class ReportsController : BaseController
         {
             await mailer.SendAttachmentAsync(email,
                 $"Modified Plates Report {from:dd-MMM-yyyy} to {to:dd-MMM-yyyy}",
-                BuildModifiedPlatesExcel(from, to),
+                BuildModifiedPlatesExcel(from, to, search),
                 $"ModifiedPlates_{from:ddMMMyyyy}_to_{to:ddMMMyyyy}.xlsx");
             return Json(new { success = true, message = "Report sent." });
         }
@@ -68,10 +68,10 @@ public class ReportsController : BaseController
         }
     }
 
-    private (List<ModifiedPlateRow> rows, int total) LoadModifiedPlates(DateTime from, DateTime to)
+    private (List<ModifiedPlateRow> rows, int total) LoadModifiedPlates(DateTime from, DateTime to, string? search = null)
     {
         using var conn = new SqlConnection(GetDynamicConnectionString());
-        var p = new { from = from.Date, to = to.Date.AddDays(1) };
+        var p = new { from = from.Date, to = to.Date.AddDays(1), s = (search ?? "").Trim() };
 
         var rows = conn.Query<ModifiedPlateRow>(@"
             SELECT 'Inside' AS Status, card_name AS CardName, cardno AS CardNo,
@@ -80,11 +80,13 @@ public class ReportsController : BaseController
                    operator_name AS Operator
             FROM [AMAAN_PMS].[dbo].[db_tbl_14_car_enterd]
             WHERE IsModified = 1 AND entry_time >= @from AND entry_time < @to
+              AND (@s = '' OR car_plate_no LIKE '%' + @s + '%' OR OriginalPlate LIKE '%' + @s + '%' OR card_name LIKE '%' + @s + '%' OR cardno LIKE '%' + @s + '%')
             UNION ALL
             SELECT 'Exited', card_name, cardno, OriginalPlate, car_plate_no, entry_time,
                    exit_time, entry_lane_name, exit_lane_name, operator_name
             FROM [AMAAN_PMS].[dbo].[db_tbl_15_car_exited]
             WHERE IsModified = 1 AND entry_time >= @from AND entry_time < @to
+              AND (@s = '' OR car_plate_no LIKE '%' + @s + '%' OR OriginalPlate LIKE '%' + @s + '%' OR card_name LIKE '%' + @s + '%' OR cardno LIKE '%' + @s + '%')
             ORDER BY EntryTime DESC", p).ToList();
 
         var total = conn.ExecuteScalar<int>(@"
@@ -95,9 +97,9 @@ public class ReportsController : BaseController
         return (rows, total);
     }
 
-    private byte[] BuildModifiedPlatesExcel(DateTime from, DateTime to)
+    private byte[] BuildModifiedPlatesExcel(DateTime from, DateTime to, string? search = null)
     {
-        var (rows, total) = LoadModifiedPlates(from, to);
+        var (rows, total) = LoadModifiedPlates(from, to, search);
         using var wb = new XLWorkbook();
         var ws = wb.Worksheets.Add("Modified Plates");
         ws.Cell(1, 1).Value = $"Modified Plates: {from:dd-MMM-yyyy} to {to:dd-MMM-yyyy}";
