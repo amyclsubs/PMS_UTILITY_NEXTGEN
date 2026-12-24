@@ -662,6 +662,282 @@ ORDER BY c.mn;";
         }
 
         // =====================================================================
+        // REPEATED ENTRIES
+        // Source : db_tbl_14_car_enterd (still inside) + db_tbl_15_car_exited
+        // Car    : identified by plate number (temporary cards are re-issued
+        //          to different drivers, so card number cannot be used)
+        // Repeat : same plate entering minVisits (2+) times in the period
+        // =====================================================================
+        [HttpGet]
+        public IActionResult RepeatedEntries()
+            => View("~/Views/Reports/RepeatedEntries.cshtml");
+
+        public class CarVisit
+        {
+            public string Plate { get; set; } = "";
+            public string CardNo { get; set; } = "";
+            public string CardType { get; set; } = "";
+            public DateTime EntryTime { get; set; }
+            public DateTime? ExitTime { get; set; }
+            public decimal Paid { get; set; }
+        }
+
+        private static readonly HashSet<string> NoPlateValues = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "", "NA", "N/A", "NONE", "NULL", "UNKNOWN", "NOPLATE", "NOTDETECTED", "0"
+        };
+
+        private async Task<List<CarVisit>> LoadVisits(DateTime start, DateTime end, string? cardType, string? plate = null)
+        {
+            // rn = 1 drops a visit that exists in both tables (the exited row wins)
+            const string sql = @"
+WITH v AS (
+    SELECT car_plate_no, cardno, card_type, entry_time,
+           CAST(NULL AS DATETIME) AS exit_time, paid_amount, 1 AS src
+    FROM dbo.db_tbl_14_car_enterd
+    WHERE entry_time >= @start AND entry_time < @end
+    UNION ALL
+    SELECT car_plate_no, cardno, card_type, entry_time,
+           exit_time, paid_amount, 0 AS src
+    FROM dbo.db_tbl_15_car_exited
+    WHERE entry_time >= @start AND entry_time < @end
+),
+n AS (
+    SELECT
+        UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(car_plate_no, ''))), ' ', ''), '-', '')) AS Plate,
+        ISNULL(cardno, '') AS CardNo,
+        CASE
+            WHEN UPPER(LTRIM(RTRIM(card_type))) LIKE '%SEASON%' THEN 'SEASONAL'
+            WHEN UPPER(LTRIM(RTRIM(card_type))) IN ('DAILY ACCESS', 'DAILY_ACCESS', 'DAILYACCESS') THEN 'DAILY_ACCESS'
+            WHEN UPPER(LTRIM(RTRIM(card_type))) IN ('CASH CARD', 'CASH_CARD', 'CASHCARD') THEN 'CASH_CARD'
+            WHEN UPPER(LTRIM(RTRIM(card_type))) IN ('TEMP', 'TEMPORARY') THEN 'Temporary'
+            ELSE UPPER(LTRIM(RTRIM(ISNULL(card_type, ''))))
+        END AS CardType,
+        entry_time AS EntryTime, exit_time AS ExitTime,
+        ISNULL(paid_amount, 0) AS Paid, src
+    FROM v
+),
+d AS (
+    SELECT *, ROW_NUMBER() OVER (
+               PARTITION BY Plate, CardNo, EntryTime ORDER BY src) AS rn
+    FROM n
+)
+SELECT Plate, CardNo, CardType, EntryTime, ExitTime, Paid
+FROM d
+WHERE rn = 1
+  AND (@cardType IS NULL OR CardType = @cardType)
+  AND (@plate IS NULL OR Plate = @plate)
+ORDER BY EntryTime;";
+
+            var filter = string.IsNullOrWhiteSpace(cardType) || cardType == "ALL" ? null : cardType.Trim();
+
+            using var conn = new SqlConnection(GetDynamicConnectionString());
+            var rows = await conn.QueryAsync<CarVisit>(
+                sql, new { start, end, cardType = filter, plate }, commandTimeout: 120);
+            return rows.ToList();
+        }
+
+        private static DateTime PeriodStart(DateTime d, string groupBy) => groupBy switch
+        {
+            "month" => new DateTime(d.Year, d.Month, 1),
+            "week" => d.Date.AddDays(-(((int)d.DayOfWeek + 6) % 7)),   // Monday
+            _ => d.Date
+        };
+
+        public record RepeatedCar(
+            string plate, int visits, int days, string firstEntry, string lastEntry,
+            string usualHour, int usualHourVisits, double avgHours, decimal paid, bool insideNow);
+
+        public record RepeatedPeriod(
+            string period, int totalVisits, int uniqueCars, int repeatedCars,
+            int repeatedVisits, decimal repeatedPaid);
+
+        public record RepeatedReport(
+            List<RepeatedCar> cars, List<RepeatedPeriod> periods,
+            RepeatedPeriod summary, int noPlateVisits);
+
+        private static RepeatedReport BuildRepeatedReport(
+            List<CarVisit> visits, DateTime from, DateTime to, string groupBy, int minVisits)
+        {
+            var known = visits.Where(v => !NoPlateValues.Contains(v.Plate)).ToList();
+
+            RepeatedPeriod Summarise(string label, List<CarVisit> list)
+            {
+                var plates = list.GroupBy(v => v.Plate).ToList();
+                var repeated = plates.Where(g => g.Count() >= minVisits).ToList();
+                return new RepeatedPeriod(
+                    label, list.Count, plates.Count, repeated.Count,
+                    repeated.Sum(g => g.Count()),
+                    repeated.Sum(g => g.Sum(v => v.Paid)));
+            }
+
+            var cars = known
+                .GroupBy(v => v.Plate)
+                .Where(g => g.Count() >= minVisits)
+                .Select(g =>
+                {
+                    var usual = g.GroupBy(v => v.EntryTime.Hour)
+                                 .OrderByDescending(h => h.Count()).ThenBy(h => h.Key).First();
+                    var done = g.Where(v => v.ExitTime.HasValue).ToList();
+                    return new RepeatedCar(
+                        g.Key,
+                        g.Count(),
+                        g.Select(v => v.EntryTime.Date).Distinct().Count(),
+                        g.Min(v => v.EntryTime).ToString("dd-MM-yyyy HH:mm"),
+                        g.Max(v => v.EntryTime).ToString("dd-MM-yyyy HH:mm"),
+                        $"{usual.Key:00}:00 - {usual.Key + 1:00}:00",
+                        usual.Count(),
+                        done.Count == 0 ? 0 : Math.Round(done.Average(v => (v.ExitTime!.Value - v.EntryTime).TotalHours), 2),
+                        g.Sum(v => v.Paid),
+                        g.Any(v => !v.ExitTime.HasValue));
+                })
+                .OrderByDescending(c => c.visits).ThenBy(c => c.plate)
+                .ToList();
+
+            var periods = known
+                .GroupBy(v => PeriodStart(v.EntryTime, groupBy))
+                .OrderBy(g => g.Key)
+                .Select(g =>
+                {
+                    // first / last week or month is clipped to the selected dates
+                    var s = g.Key < from ? from : g.Key;
+                    var e = groupBy == "month" ? g.Key.AddMonths(1).AddDays(-1)
+                          : groupBy == "week" ? g.Key.AddDays(6) : g.Key;
+                    if (e > to) e = to;
+                    var label = s == e ? s.ToString("dd-MM-yyyy") : $"{s:dd-MM-yyyy} to {e:dd-MM-yyyy}";
+                    return Summarise(label, g.ToList());
+                })
+                .ToList();
+
+            return new RepeatedReport(cars, periods, Summarise("Whole range", known),
+                                      visits.Count - known.Count);
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> GetRepeatedEntries(
+            DateTime? fromDate, DateTime? toDate, string cardType = "Temporary",
+            string groupBy = "day", int minVisits = 2)
+        {
+            try
+            {
+                var from = fromDate?.Date ?? DateTime.Today;
+                var to = toDate?.Date ?? DateTime.Today;
+                var visits = await LoadVisits(from, to.AddDays(1), cardType);
+                var report = BuildRepeatedReport(visits, from, to, groupBy, Math.Max(2, minVisits));
+
+                return Json(new
+                {
+                    success = true,
+                    cars = report.cars,
+                    periods = report.periods,
+                    summary = report.summary,
+                    noPlateVisits = report.noPlateVisits
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "GetRepeatedEntries failed");
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> GetRepeatedCarVisits(
+            string plate, DateTime? fromDate, DateTime? toDate, string cardType = "Temporary")
+        {
+            try
+            {
+                var from = fromDate?.Date ?? DateTime.Today;
+                var to = toDate?.Date ?? DateTime.Today;
+                var visits = await LoadVisits(from, to.AddDays(1), cardType, plate ?? "");
+
+                return Json(new
+                {
+                    success = true,
+                    visits = visits.Select(v => new
+                    {
+                        cardNo = v.CardNo,
+                        cardType = v.CardType,
+                        entry = v.EntryTime.ToString("dd-MM-yyyy HH:mm"),
+                        exit = v.ExitTime?.ToString("dd-MM-yyyy HH:mm"),
+                        paid = v.Paid
+                    })
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "GetRepeatedCarVisits failed");
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> ExportRepeatedEntriesExcel(
+            DateTime? fromDate, DateTime? toDate, string cardType = "Temporary",
+            string groupBy = "day", int minVisits = 2)
+        {
+            try
+            {
+                var from = fromDate?.Date ?? DateTime.Today;
+                var to = toDate?.Date ?? DateTime.Today;
+                minVisits = Math.Max(2, minVisits);
+                var visits = await LoadVisits(from, to.AddDays(1), cardType);
+                var report = BuildRepeatedReport(visits, from, to, groupBy, minVisits);
+
+                var wb = new NPOI.HSSF.UserModel.HSSFWorkbook();
+                var bold = wb.CreateFont();
+                bold.IsBold = true;
+                var head = wb.CreateCellStyle();
+                head.SetFont(bold);
+
+                void Sheet(string name, string[] headers, IEnumerable<object[]> data)
+                {
+                    var sheet = wb.CreateSheet(name);
+                    sheet.CreateRow(0).CreateCell(0).SetCellValue(
+                        $"Repeated Entries ({from:dd-MMM-yyyy} to {to:dd-MMM-yyyy}) | Card Type: {cardType} | Min Visits: {minVisits}");
+                    var h = sheet.CreateRow(1);
+                    for (int i = 0; i < headers.Length; i++)
+                    {
+                        var c = h.CreateCell(i);
+                        c.SetCellValue(headers[i]);
+                        c.CellStyle = head;
+                        sheet.SetColumnWidth(i, 5500);
+                    }
+                    int r = 2;
+                    foreach (var values in data)
+                    {
+                        var row = sheet.CreateRow(r++);
+                        for (int i = 0; i < values.Length; i++)
+                        {
+                            if (values[i] is string s) row.CreateCell(i).SetCellValue(s);
+                            else row.CreateCell(i).SetCellValue(Convert.ToDouble(values[i]));
+                        }
+                    }
+                }
+
+                Sheet("Repeated Cars",
+                    new[] { "Plate No", "Visits", "Days", "First Entry", "Last Entry", "Usual Entry Hour", "Avg Parked Hrs", "Paid" },
+                    report.cars.Select(c => new object[]
+                        { c.plate, c.visits, c.days, c.firstEntry, c.lastEntry, c.usualHour, c.avgHours, c.paid }));
+
+                Sheet("Period Summary",
+                    new[] { "Period", "Total Visits", "Unique Cars", "Repeated Cars", "Repeated Car Visits", "Paid by Repeated Cars" },
+                    report.periods.Append(report.summary).Select(p => new object[]
+                        { p.period, p.totalVisits, p.uniqueCars, p.repeatedCars, p.repeatedVisits, p.repeatedPaid }));
+
+                using var ms = new System.IO.MemoryStream();
+                wb.Write(ms);
+                return File(ms.ToArray(), "application/vnd.ms-excel",
+                            $"RepeatedEntries_{from:yyyyMMdd}_{to:yyyyMMdd}.xls");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "ExportRepeatedEntriesExcel failed");
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        // =====================================================================
         // SHARED PIVOT HELPER
         // Converts flat SQL rows (period_key, card_type, total_in, total_out)
         // into pivoted rows the views expect.

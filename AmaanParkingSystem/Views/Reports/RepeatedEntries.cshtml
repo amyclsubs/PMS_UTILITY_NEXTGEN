@@ -1,0 +1,604 @@
+﻿@{
+    ViewData["Title"] = "Repeated Entries";
+}
+
+<style>
+    .pd-filter-card, .pd-chart-card, .pd-table-card, .pd-kpi {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: .75rem;
+        box-shadow: 0 1px 3px rgba(0,0,0,.06);
+    }
+
+    .pd-filter-card {
+        padding: 1rem 1.25rem;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: .75rem;
+        margin-bottom: 1rem;
+    }
+
+    .pd-filter-group {
+        display: flex;
+        flex-direction: column;
+        gap: .25rem;
+    }
+
+    .pd-filter-label {
+        font-size: .72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .05em;
+        color: #64748b;
+    }
+
+    .pd-filter-input {
+        height: 38px;
+        padding: 0 .75rem;
+        border: 1px solid #d1d5db;
+        border-radius: .5rem;
+        font-size: .875rem;
+        background: #f9fafb;
+        color: #111827;
+        outline: none;
+    }
+
+        .pd-filter-input:focus {
+            border-color: #0369a1;
+            box-shadow: 0 0 0 3px rgba(3,105,161,.12);
+        }
+
+    .pd-quick-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5rem;
+        margin: .25rem 0 .75rem;
+    }
+
+    .pd-btn {
+        height: 36px;
+        padding: 0 1rem;
+        border-radius: .5rem;
+        font-size: .82rem;
+        font-weight: 600;
+        border: 1px solid transparent;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        transition: .15s;
+    }
+
+        .pd-btn:active {
+            transform: scale(.98);
+        }
+
+    .pd-btn-primary {
+        background: #0369a1;
+        color: #fff;
+    }
+
+        .pd-btn-primary:hover {
+            background: #0284c7;
+        }
+
+    .pd-btn-success {
+        background: #15803d;
+        color: #fff;
+    }
+
+        .pd-btn-success:hover {
+            background: #16a34a;
+        }
+
+    .pd-btn-ghost {
+        background: #f1f5f9;
+        color: #334155;
+        border-color: #e2e8f0;
+    }
+
+        .pd-btn-ghost:hover {
+            background: #e2e8f0;
+        }
+
+    .pd-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: .75rem;
+        margin-bottom: 1rem;
+    }
+
+    .pd-kpi {
+        padding: 1rem 1.1rem;
+        position: relative;
+        overflow: hidden;
+    }
+
+        .pd-kpi::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--kpi-color, #64748b);
+        }
+
+    .pd-kpi-label {
+        font-size: .68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .05em;
+        color: #64748b;
+        margin-bottom: .35rem;
+    }
+
+    .pd-kpi-value {
+        font-size: 1.6rem;
+        font-weight: 800;
+        line-height: 1;
+        color: var(--kpi-color, #1e293b);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .pd-table-card {
+        overflow: hidden;
+    }
+
+    .pd-table-header {
+        padding: .85rem 1.1rem;
+        border-bottom: 1px solid #e2e8f0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: .5rem;
+    }
+
+    .pd-table-title {
+        font-size: .95rem;
+        font-weight: 700;
+        color: #1e293b;
+    }
+
+    .pd-table-sub {
+        font-size: .72rem;
+        color: #64748b;
+    }
+
+    .pd-table-scroll {
+        overflow-x: auto;
+        max-height: 62vh;
+        overflow-y: auto;
+    }
+
+    table.pd-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 1200px;
+        font-size: .82rem;
+    }
+
+        table.pd-tbl thead th {
+            background: #f1f5f9;
+            color: #475569;
+            font-size: .68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            padding: .55rem .75rem;
+            text-align: left;
+            white-space: nowrap;
+            border-bottom: 2px solid #e2e8f0;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+
+            table.pd-tbl thead th.r {
+                text-align: right;
+            }
+
+        table.pd-tbl tbody tr {
+            border-bottom: 1px solid #f1f5f9;
+            transition: background .1s;
+        }
+
+            table.pd-tbl tbody tr:hover {
+                background: #f8fafc;
+            }
+
+        table.pd-tbl tbody td {
+            padding: .5rem .75rem;
+            vertical-align: middle;
+            white-space: nowrap;
+        }
+
+            table.pd-tbl tbody td.r {
+                text-align: right;
+                font-variant-numeric: tabular-nums;
+                font-family: 'Courier New', monospace;
+                font-size: .78rem;
+            }
+
+    tr.pd-grand td {
+        background: #e2e8f0;
+        font-weight: 800;
+        font-size: .85rem;
+        border-top: 2px solid #cbd5e1;
+    }
+
+    .pd-spinner {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 3rem;
+        color: #64748b;
+        gap: .75rem;
+    }
+
+    .spinner-ring {
+        width: 22px;
+        height: 22px;
+        border: 2px solid #e2e8f0;
+        border-top-color: #0369a1;
+        border-radius: 50%;
+        animation: spin .65s linear infinite;
+    }
+
+    @@keyframes spin {
+        to
+
+    {
+        transform: rotate(360deg);
+    }
+
+    }
+
+    .pd-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 3.5rem 1rem;
+        color: #94a3b8;
+        text-align: center;
+    }
+
+        .pd-empty h4 {
+            font-size: .9rem;
+            font-weight: 600;
+            color: #475569;
+            margin-bottom: .25rem;
+        }
+
+        .pd-empty p {
+            font-size: .78rem;
+        }
+
+    table.pd-tbl tbody tr.re-car { cursor: pointer; }
+
+    .re-detail td { background: #f8fafc; }
+
+    .re-section { margin-bottom: 1rem; }
+</style>
+
+<div class="container-fluid py-3 px-3">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+            <h5 class="mb-0 fw-bold"><i class="fas fa-repeat me-2 text-primary"></i>Repeated Entries</h5>
+            <small class="text-muted">Cars (by plate number) that entered more than once in the selected period</small>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="pd-btn pd-btn-success" id="btnExportExcel" onclick="exportExcel()" style="display:none">
+                <i class="fas fa-file-excel"></i> Export Excel
+            </button>
+            <button class="pd-btn pd-btn-ghost" onclick="window.print()">
+                <i class="fas fa-print"></i> Print
+            </button>
+        </div>
+    </div>
+
+    <div class="pd-filter-card">
+        <div style="flex: 1 1 100%;">
+            <div class="pd-quick-row">
+                <button type="button" class="pd-btn pd-btn-ghost" onclick="applyQuickRange('today')">Today</button>
+                <button type="button" class="pd-btn pd-btn-ghost" onclick="applyQuickRange('week')">This Week</button>
+                <button type="button" class="pd-btn pd-btn-ghost" onclick="applyQuickRange('month')">This Month</button>
+                <button type="button" class="pd-btn pd-btn-ghost" onclick="applyQuickRange('lastMonth')">Last Month</button>
+                <button type="button" class="pd-btn pd-btn-ghost" onclick="applyQuickRange('3months')">Last 3 Months</button>
+                <button type="button" class="pd-btn pd-btn-ghost" onclick="applyQuickRange('6months')">Last 6 Months</button>
+            </div>
+        </div>
+        <div class="pd-filter-group">
+            <label class="pd-filter-label" for="reFrom">From Date</label>
+            <input type="date" id="reFrom" class="pd-filter-input" />
+        </div>
+        <div class="pd-filter-group">
+            <label class="pd-filter-label" for="reTo">To Date</label>
+            <input type="date" id="reTo" class="pd-filter-input" />
+        </div>
+        <div class="pd-filter-group">
+            <label class="pd-filter-label" for="reCardType">Card Type</label>
+            <select id="reCardType" class="pd-filter-input">
+                <option value="Temporary" selected>Temporary</option>
+                <option value="SEASONAL">SEASONAL</option>
+                <option value="VIP">VIP</option>
+                <option value="DAILY_ACCESS">DAILY_ACCESS</option>
+                <option value="CASH_CARD">CASH_CARD</option>
+                <option value="ALL">All Card Types</option>
+            </select>
+        </div>
+        <div class="pd-filter-group">
+            <label class="pd-filter-label" for="reGroupBy">Summary By</label>
+            <select id="reGroupBy" class="pd-filter-input">
+                <option value="day">Day</option>
+                <option value="week">Week</option>
+                <option value="month">Month</option>
+            </select>
+        </div>
+        <div class="pd-filter-group">
+            <label class="pd-filter-label" for="reMinVisits">Min Visits</label>
+            <input type="number" id="reMinVisits" class="pd-filter-input" value="2" min="2" style="width:90px" />
+        </div>
+        <button class="pd-btn pd-btn-primary" onclick="loadReport()">
+            <i class="fas fa-search"></i> Generate Report
+        </button>
+    </div>
+
+    <div class="pd-kpi-grid" id="reKpis"></div>
+
+    <div class="pd-table-card re-section">
+        <div class="pd-table-header">
+            <div>
+                <div class="pd-table-title"><i class="fas fa-calendar-alt me-2"></i>Repeated Cars per Period</div>
+                <div class="pd-table-sub">Each row counts repeats inside that day, week or month only</div>
+            </div>
+        </div>
+        <div class="pd-table-scroll">
+            <table class="pd-tbl">
+                <thead>
+                    <tr>
+                        <th>Period</th>
+                        <th class="r">Total Visits</th>
+                        <th class="r">Unique Cars</th>
+                        <th class="r">Repeated Cars</th>
+                        <th class="r">Visits by Repeated Cars</th>
+                        <th class="r">Paid by Repeated Cars</th>
+                    </tr>
+                </thead>
+                <tbody id="rePeriodBody"><tr><td colspan="6"><div class="pd-empty">Select a date range and click Generate Report</div></td></tr></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="pd-table-card">
+        <div class="pd-table-header">
+            <div>
+                <div class="pd-table-title"><i class="fas fa-car me-2"></i>Repeated Cars</div>
+                <div class="pd-table-sub" id="reCarSub">Click a car to see each of its visits</div>
+            </div>
+            <input type="text" id="reSearch" class="pd-filter-input" placeholder="Search plate..." oninput="renderCars()" />
+        </div>
+        <div class="pd-table-scroll">
+            <table class="pd-tbl">
+                <thead>
+                    <tr>
+                        <th>Plate No</th>
+                        <th class="r">Visits</th>
+                        <th class="r">Days</th>
+                        <th>First Entry</th>
+                        <th>Last Entry</th>
+                        <th>Usual Entry Hour</th>
+                        <th class="r">Avg Parked Hrs</th>
+                        <th class="r">Paid</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="reCarBody"><tr><td colspan="9"><div class="pd-empty">No data yet</div></td></tr></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let lastData = null;
+
+        function toInputDate(d) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        // Same day N months back (31 May - 3 months = 28/29 Feb, not early March)
+        function monthsAgo(d, n) {
+            const lastDay = new Date(d.getFullYear(), d.getMonth() - n + 1, 0).getDate();
+            return new Date(d.getFullYear(), d.getMonth() - n, Math.min(d.getDate(), lastDay));
+        }
+
+        function applyQuickRange(type) {
+            const today = new Date();
+            let from = new Date(today), to = new Date(today), groupBy = 'day';
+
+            if (type === 'week') {
+                from.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+            } else if (type === 'month') {
+                from = new Date(today.getFullYear(), today.getMonth(), 1);
+            } else if (type === 'lastMonth') {
+                from = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+                to = new Date(today.getFullYear(), today.getMonth(), 0);
+            } else if (type === '3months') {
+                from = monthsAgo(today, 3); groupBy = 'month';
+            } else if (type === '6months') {
+                from = monthsAgo(today, 6); groupBy = 'month';
+            }
+
+            document.getElementById('reFrom').value = toInputDate(from);
+            document.getElementById('reTo').value = toInputDate(to);
+            document.getElementById('reGroupBy').value = groupBy;
+            loadReport();
+        }
+
+        function filters() {
+            return {
+                fromDate: document.getElementById('reFrom').value,
+                toDate: document.getElementById('reTo').value,
+                cardType: document.getElementById('reCardType').value,
+                groupBy: document.getElementById('reGroupBy').value,
+                minVisits: document.getElementById('reMinVisits').value || 2
+            };
+        }
+
+        async function post(url, data) {
+            const resp = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                    'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]')?.value ?? ''
+                },
+                body: new URLSearchParams(data).toString()
+            });
+            const d = await resp.json();
+            if (!d.success) throw new Error(d.message || 'Failed to load report.');
+            return d;
+        }
+
+        const num = v => Number(v ?? 0).toLocaleString();
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#39;');
+        }
+
+        async function loadReport() {
+            const f = filters();
+            if (!f.fromDate || !f.toDate) { alert('Please select both From and To dates.'); return; }
+            if (f.fromDate > f.toDate) { alert('From date must be before To date.'); return; }
+
+            lastData = null;
+            document.getElementById('btnExportExcel').style.display = 'none';
+            document.getElementById('reKpis').innerHTML = '';
+            const spinner = cols => `<tr><td colspan="${cols}"><div class="pd-spinner"><div class="spinner-ring"></div>Loading report data...</div></td></tr>`;
+            document.getElementById('rePeriodBody').innerHTML = spinner(6);
+            document.getElementById('reCarBody').innerHTML = spinner(9);
+
+            try {
+                const d = await post('/AccessReport/GetRepeatedEntries', f);
+                lastData = { ...d, filters: f };
+                renderKPIs();
+                renderPeriods();
+                renderCars();
+                document.getElementById('btnExportExcel').style.display = '';
+            } catch (err) {
+                const msg = `style="text-align:center;padding:2rem;color:#b91c1c">${escapeHtml(err.message)}</td></tr>`;
+                document.getElementById('rePeriodBody').innerHTML = `<tr><td colspan="6" ${msg}`;
+                document.getElementById('reCarBody').innerHTML = `<tr><td colspan="9" ${msg}`;
+            }
+        }
+
+        function renderKPIs() {
+            const s = lastData.summary;
+            const kpis = [
+                ['Repeated Cars', s.repeatedCars, '#c2410c'],
+                ['Visits by Repeated Cars', s.repeatedVisits, '#7c3aed'],
+                ['Unique Cars', s.uniqueCars, '#0369a1'],
+                ['Total Visits', s.totalVisits, '#1e293b'],
+                ['Paid by Repeated Cars', s.repeatedPaid, '#15803d'],
+                ['Visits Without Plate', lastData.noPlateVisits, '#881337']
+            ];
+            document.getElementById('reKpis').innerHTML = kpis.map(k =>
+                `<div class="pd-kpi" style="--kpi-color:${k[2]}">
+                    <div class="pd-kpi-label">${k[0]}</div>
+                    <div class="pd-kpi-value">${num(k[1])}</div>
+                </div>`).join('');
+        }
+
+        function renderPeriods() {
+            const row = (p, cls) => `<tr class="${cls}">
+                <td><strong>${escapeHtml(p.period)}</strong></td>
+                <td class="r">${num(p.totalVisits)}</td>
+                <td class="r">${num(p.uniqueCars)}</td>
+                <td class="r"><strong>${num(p.repeatedCars)}</strong></td>
+                <td class="r">${num(p.repeatedVisits)}</td>
+                <td class="r">${num(p.repeatedPaid)}</td>
+            </tr>`;
+            document.getElementById('rePeriodBody').innerHTML = lastData.periods.length
+                ? lastData.periods.map(p => row(p, '')).join('') + row(lastData.summary, 'pd-grand')
+                : '<tr><td colspan="6"><div class="pd-empty">No records found</div></td></tr>';
+        }
+
+        function renderCars() {
+            if (!lastData) return;
+            const q = document.getElementById('reSearch').value.replace(/[\s-]/g, '').toUpperCase();
+            const cars = lastData.cars.filter(c => c.plate.includes(q));
+
+            document.getElementById('reCarSub').textContent = `${num(cars.length)} cars | Click a car to see each of its visits`;
+            document.getElementById('reCarBody').innerHTML = cars.length
+                ? cars.map(c => `<tr class="re-car" data-plate="${escapeHtml(c.plate)}">
+                    <td><strong>${escapeHtml(c.plate)}</strong></td>
+                    <td class="r"><strong>${num(c.visits)}</strong></td>
+                    <td class="r">${num(c.days)}</td>
+                    <td>${c.firstEntry}</td>
+                    <td>${c.lastEntry}</td>
+                    <td>${c.usualHour} <span class="text-muted">(${c.usualHourVisits} of ${c.visits})</span></td>
+                    <td class="r">${num(c.avgHours)}</td>
+                    <td class="r">${num(c.paid)}</td>
+                    <td>${c.insideNow ? '<span class="badge bg-success">Inside</span>' : '<span class="badge bg-secondary">Exited</span>'}</td>
+                </tr>`).join('')
+                : '<tr><td colspan="9"><div class="pd-empty">No repeated cars found</div></td></tr>';
+        }
+
+        document.getElementById('reCarBody').addEventListener('click', async e => {
+            const tr = e.target.closest('tr.re-car');
+            if (!tr || !lastData) return;
+            if (tr.nextElementSibling?.classList.contains('re-detail')) { tr.nextElementSibling.remove(); return; }
+
+            const detail = document.createElement('tr');
+            detail.className = 're-detail';
+            detail.innerHTML = '<td colspan="9">Loading visits...</td>';
+            tr.after(detail);
+
+            try {
+                const d = await post('/AccessReport/GetRepeatedCarVisits', { ...lastData.filters, plate: tr.dataset.plate });
+                detail.innerHTML = `<td colspan="9"><table class="table table-sm table-bordered mb-0" style="max-width:800px">
+                    <thead><tr><th>#</th><th>Card No</th><th>Card Type</th><th>Entry</th><th>Exit</th><th>Paid</th></tr></thead>
+                    <tbody>${d.visits.map((v, i) => `<tr>
+                        <td>${i + 1}</td><td>${escapeHtml(v.cardNo)}</td><td>${escapeHtml(v.cardType)}</td>
+                        <td>${v.entry}</td><td>${v.exit ?? 'Still inside'}</td><td>${num(v.paid)}</td></tr>`).join('')}
+                    </tbody></table></td>`;
+            } catch (err) {
+                detail.innerHTML = `<td colspan="9" class="text-danger">${escapeHtml(err.message)}</td>`;
+            }
+        });
+
+        function exportExcel() {
+            if (!lastData) return;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/AccessReport/ExportRepeatedEntriesExcel';
+
+            const fields = { ...lastData.filters };
+            const tok = document.querySelector('input[name="__RequestVerificationToken"]');
+            if (tok) fields.__RequestVerificationToken = tok.value;
+
+            Object.entries(fields).forEach(([name, value]) => {
+                const i = document.createElement('input');
+                i.type = 'hidden';
+                i.name = name;
+                i.value = value;
+                form.appendChild(i);
+            });
+
+            document.body.appendChild(form);
+            form.submit();
+            form.remove();
+        }
+
+        // Start with the current month
+        applyQuickRange('month');
+    </script>
+}
