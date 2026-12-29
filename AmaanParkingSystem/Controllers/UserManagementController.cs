@@ -14,6 +14,16 @@ public class UserManagementController : BaseController
     {
     }
 
+    // Format: B1[Pass,Stay] + 00 (unused zone) + B2[Pass,Stay]
+    private static string BuildAccessRights(SqlConnection conn, IEnumerable<string> selected)
+    {
+        var zones = conn.Query<string>("SELECT zone_name FROM [AMAAN_PMS].[dbo].[db_tbl_04_zones]").ToList();
+        bool b1 = selected != null && selected.Contains(zones.First());
+        bool b2 = selected != null && selected.Contains(zones.Last());
+
+        return (b1 ? "11" : b2 ? "10" : "00") + "00" + (b2 ? "11" : "00");
+    }
+
     private void FillDropdownViewbags(SqlConnection conn)
     {
         var sites = conn.Query("SELECT customer_id, site_name FROM [AMAAN_PMS].[dbo].[db_tbl_03_site_masters]").ToList();
@@ -667,13 +677,7 @@ public class UserManagementController : BaseController
                     return Json(new { success = false, message = "Please fix the highlighted rows. Nothing was saved.", errors });
 
                 // Access rights (same binary logic as AddOrEditCard)
-                var zonesList = conn.Query("SELECT zone_name FROM [AMAAN_PMS].[dbo].[db_tbl_04_zones]").ToList();
-                var binaryRights = new StringBuilder();
-                foreach (var z in zonesList)
-                {
-                    binaryRights.Append((request.Zones != null && request.Zones.Contains((string)z.zone_name)) ? "1" : "0");
-                }
-                string assignedRights = binaryRights.ToString();
+                string assignedRights = BuildAccessRights(conn, request.Zones);
 
                 // Card type mapping (same as AddOrEditCard)
                 string cardType = subCompanyInfo.applicable_card_type;
@@ -1004,14 +1008,7 @@ public class UserManagementController : BaseController
                 }
             }
 
-            // Binary Rights Logic using 'conn'
-            var zonesList = conn.Query("SELECT zone_name FROM [AMAAN_PMS].[dbo].[db_tbl_04_zones]").ToList();
-            var binaryRights = new StringBuilder();
-            foreach (var z in zonesList)
-            {
-                binaryRights.Append((zoneCheckboxes != null && zoneCheckboxes.Contains((string)z.zone_name)) ? "1" : "0");
-            }
-            string assignedRights = binaryRights.ToString();
+            string assignedRights = BuildAccessRights(conn, zoneCheckboxes);
 
             // Mapping Card Type
             string cardType = subCompanyInfo.applicable_card_type;

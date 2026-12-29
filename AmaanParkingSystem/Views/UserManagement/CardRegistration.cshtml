@@ -150,7 +150,10 @@
                             {
                                 var zone = zones[i];
                                 string zoneName = zone.zone_name;
-                                bool isChecked = i < accessRightsBinary.Length && accessRightsBinary[i] == '1';
+                                bool isChecked = accessRightsBinary.Length == 6
+                                    ? i < 3 && accessRightsBinary.Substring(i * 2, 2) == "11"
+                                    : i < accessRightsBinary.Length && accessRightsBinary[i] == '1'
+                                        && !(i == 0 && accessRightsBinary.Length == 3 && accessRightsBinary[2] == '1');
 
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" name="zoneCheckboxes"
@@ -160,6 +163,7 @@
                                     <label class="form-check-label small text-muted" for="zone_@zoneName.Replace(" ", "_")">
                                         @zoneName
                                     </label>
+                                    <span class="zone-code">00</span>
                                 </div>
                             }
                         </div>
@@ -1303,4 +1307,33 @@
             }, 500);
         });
     }
+</script>
+
+<style>
+    .zone-pass { background: #fff3cd; box-shadow: 0 0 0 3px #fff3cd; border-radius: 4px; }
+    .zone-full { background: #d1e7dd; box-shadow: 0 0 0 3px #d1e7dd; border-radius: 4px; }
+    .zone-code { font-family: monospace; font-size: 11px; margin-left: 4px; padding: 0 4px; border-radius: 4px; background: #e9ecef; }
+</style>
+
+<script>
+    // Order: B1 (main), unused, B2
+    (function () {
+        var boxes = document.querySelectorAll('input[name="zoneCheckboxes"]');
+        if (boxes.length !== 3) return;
+
+        function refresh() {
+            var b1 = boxes[0].checked, b2 = boxes[2].checked;
+            var codes = [b1 ? '11' : b2 ? '10' : '00', '00', b2 ? '11' : '00'];
+
+            boxes.forEach(function (cb, i) {
+                var item = cb.closest('.form-check');
+                item.classList.toggle('zone-full', codes[i] === '11');
+                item.classList.toggle('zone-pass', codes[i] === '10');
+                item.querySelector('.zone-code').textContent = codes[i];
+            });
+        }
+
+        boxes.forEach(function (cb) { cb.addEventListener('change', refresh); });
+        refresh();
+    })();
 </script>
