@@ -511,7 +511,7 @@
             }
         }
 
-/* TAB BAR - NO HORIZONTAL SCROLL (tabs shrink to fit) */
+        /* TAB BAR - NO HORIZONTAL SCROLL (tabs shrink to fit) */
         .tab-bar {
             overflow: hidden;
         }
@@ -826,7 +826,7 @@
                             <i class="fas fa-hourglass-end"></i> Monthly Duration
                         </a>
                     </li>
-                    
+
                     <li class="sidebar-submenu-item">
                         <a href="/CardWiseReport" class="sidebar-submenu-link" data-tab-title="Card Wise Report" data-tab-icon="fas fa-id-card">
                             <i class="fas fa-id-card"></i> Card Wise
@@ -847,6 +847,14 @@
                             <i class="fas fa-cash-register"></i> Pay Station Cash Log
                         </a>
                     </li>
+                    @if (isAdmin)
+                    {
+                        <li class="sidebar-submenu-item">
+                            <a href="/ConvenienceFeeReport" class="sidebar-submenu-link" data-tab-title="Convenience Fee Report" data-tab-icon="fas fa-coins">
+                                <i class="fas fa-coins"></i> Convenience Fee Report
+                            </a>
+                        </li>
+                    }
                 </ul>
             </li>
 
@@ -1155,15 +1163,17 @@
             z-index: 1050;
             transition: transform .15s ease, box-shadow .15s ease;
         }
-        .vs-fab:hover {
-            color: #fff;
-            transform: translateY(-2px) scale(1.05);
-            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
-        }
-        .vs-fab:focus-visible {
-            outline: 3px solid rgba(59, 125, 214, 0.45);
-            outline-offset: 3px;
-        }
+
+            .vs-fab:hover {
+                color: #fff;
+                transform: translateY(-2px) scale(1.05);
+                box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+            }
+
+            .vs-fab:focus-visible {
+                outline: 3px solid rgba(59, 125, 214, 0.45);
+                outline-offset: 3px;
+            }
     </style>
     <a href="/VehicleSearch" id="vsFab" class="vs-fab" title="Vehicle Search" aria-label="Vehicle Search">
         <i class="fas fa-search"></i>
