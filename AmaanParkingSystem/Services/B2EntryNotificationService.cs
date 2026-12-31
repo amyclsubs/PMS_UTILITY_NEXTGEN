@@ -38,7 +38,9 @@ namespace AmaanParkingSystem.Services
         private Timer _timer;
 
         // ── Runtime-configurable settings (in-memory, reset on restart) ─────
-        public bool IsEnabled { get; set; } = false;
+        public bool IsEnabled { get; set; } = true;
+        public bool EmailEnabled { get; set; } = false;
+        public bool PenaltyEnabled { get; set; } = false;
         public int ThresholdMinutes { get; set; } = 15;
         public int CooldownMinutes { get; set; } = 60;
         public int IntervalMinutes { get; set; } = 5;
@@ -177,6 +179,15 @@ namespace AmaanParkingSystem.Services
 
                 _logger.LogInformation($"[B2 Notify] 🚗 Found {entries.Count} car(s) needing B2 notification");
 
+                if (PenaltyEnabled)
+                    foreach (var e in entries) await ApplyPenaltyAsync(e);
+
+                if (!EmailEnabled)
+                {
+                    LastRunStatus = $"OK — emails off, penalty {(PenaltyEnabled ? "on" : "off")} at {DateTime.Now:HH:mm:ss}";
+                    return;
+                }
+
                 // ── Step 2: Filter out already-notified cards (DB cooldown) ────────
                 var newEntries = new List<B2PendingEntry>();
                 int alreadyNotified = 0;
@@ -213,6 +224,7 @@ namespace AmaanParkingSystem.Services
                     string subCoId = car.car_parkers_sub_co_id ?? "UNKNOWN";
 
                     // Look up sub company email
+
                     var subCo = await GetSubCompanyAsync(subCoId);
 
                     if (subCo == null || string.IsNullOrWhiteSpace(subCo.Email))
@@ -224,8 +236,19 @@ namespace AmaanParkingSystem.Services
                         continue;
                     }
 
-                    string subject = $"🅿️ Action Required: Move Your Vehicle to B2 Parking or Visitor Rates Will Apply – {car.car_plate_no ?? car.cardno}";
+                    string subject = $"🅿️ Action Required: Move Your Vehicle to B2 Parking – {car.car_plate_no ?? car.cardno}";
                     string body = BuildEmailBody(subCo, new System.Collections.Generic.List<B2PendingEntry> { car });
+
+                    if (car.id < 0) // left B2 but still inside
+                    {
+                        subject = $"🅿️ Action Required: Please Exit the Parking – {car.car_plate_no ?? car.cardno}";
+                        body = $"<p>Dear {subCo.ContactPerson ?? subCo.SubCoName},</p>" +
+                               $"<p>Vehicle <b>{car.car_plate_no ?? car.cardno}</b> left B2 more than {ThresholdMinutes} minutes ago " +
+                               "and is still inside. Please exit the parking now.</p>";
+                    }
+
+                    if (PenaltyEnabled)
+                        body += $"<p><b>A penalty of KES {PenaltyAmount} has been charged to your account.</b></p>";
 
                     bool ok = await SendEmailAsync(smtp, subCo.Email, subject, body);
 
@@ -267,6 +290,24 @@ namespace AmaanParkingSystem.Services
         // ─────────────────────────────────────────────────────────────────────
         // DB helpers for notification log
         // ─────────────────────────────────────────────────────────────────────
+        private const decimal PenaltyAmount = 50m;
+
+        private async Task ApplyPenaltyAsync(B2PendingEntry car)
+        {
+            using var conn = new SqlConnection(GetConnectionString());
+            await conn.ExecuteAsync(@"
+                INSERT INTO dbo.db_tbl_21_TAG_log
+                    (cardno, company_id, car_parkers_sub_co_id, car_parkers_sub_co_name, car_plate_no,
+                     card_name, card_type, entry_time, daily_charge, penalty_charge, total_charge, created_on, remarks)
+                SELECT e.cardno, e.car_parkers_sub_co_id, e.car_parkers_sub_co_id, e.car_parkers_sub_co_name, e.car_plate_no,
+                       e.card_name, e.card_type, e.entry_time, 0, @Amount, @Amount, GETDATE(), @Remarks
+                FROM dbo.db_tbl_14_car_enterd e
+                WHERE e.id = @Id
+                  AND NOT EXISTS (SELECT 1 FROM dbo.db_tbl_21_TAG_log t
+                                  WHERE t.cardno = e.cardno AND t.entry_time = e.entry_time AND t.remarks = @Remarks);",
+                new { Id = Math.Abs(car.id), Amount = PenaltyAmount, Remarks = car.id < 0 ? "PASS PENALTY OUT" : "PASS PENALTY IN" });
+        }
+
         private async Task<bool> HasRecentNotificationAsync(int entryId)
         {
             try
@@ -415,25 +456,22 @@ namespace AmaanParkingSystem.Services
 
                 const string sql = @"
                     SELECT
-                        [id],
-                        [cardno],
-                        [card_name],
-                        [card_type],
-                        [car_plate_no],
-                        [entry_time],
-                        [B2_entry_time],
-                        [action_status],
-                        [car_parkers_sub_co_id],
-                        [car_parkers_sub_co_name],
-                        [car_parkers_company_id],
-                        [fee_schedule_name]
-                    FROM dbo.[db_tbl_14_car_enterd]
-                    WHERE [action_status] = 'Entered'
-                      AND [card_type] IN ('DAILY_ACCESS', 'SEASONAL')
-                      AND [B2_entry_time] IS NULL
-                      AND [entry_time] IS NOT NULL
-                      AND DATEDIFF(MINUTE, [entry_time], GETDATE()) >= @ThresholdMinutes
-                    ORDER BY [entry_time] ASC;";
+                        CASE WHEN e.[B2ExitTime] IS NULL THEN e.[id] ELSE -e.[id] END AS id,  -- negative = way out
+                        e.[cardno], e.[card_name], e.[card_type], e.[car_plate_no], e.[entry_time],
+                        e.[action_status], e.[car_parkers_sub_co_id], e.[car_parkers_sub_co_name],
+                        e.[car_parkers_company_id], e.[fee_schedule_name]
+                    FROM dbo.[db_tbl_14_car_enterd] e
+                    WHERE e.[action_status] = 'Entered'
+                      AND e.[card_type] IN ('DAILY_ACCESS', 'SEASONAL')
+                      AND EXISTS (SELECT 1 FROM dbo.[db_tbl_11_cards_allocated] c
+                                  WHERE c.[cardno] = e.[cardno]
+                                    AND LTRIM(RTRIM(c.[access_rights])) IN ('100011', '101')
+                                    AND ISNULL(TRY_CAST(c.[Notifications] AS INT), 1) <> 0)
+                      AND (
+                            (e.[B2EntryTime] IS NULL AND DATEDIFF(MINUTE, e.[entry_time], GETDATE()) >= @ThresholdMinutes)
+                         OR (DATEDIFF(MINUTE, e.[B2ExitTime], GETDATE()) >= @ThresholdMinutes)
+                          )
+                    ORDER BY e.[entry_time] ASC;";
 
                 var rows = (await conn.QueryAsync<B2PendingEntry>(
                     sql, new { ThresholdMinutes })).ToList();
@@ -597,8 +635,8 @@ namespace AmaanParkingSystem.Services
         <strong>{ThresholdMinutes} minutes</strong> without proceeding to <strong>B2 Parking</strong>.
         Please move them to B2 immediately.<br><br>
         <strong style=""color: red;"">
-    Important: If the vehicle is not moved to B2 Parking within the given time,
-    it will be charged at Visitor rates on top of your daily charges.
+    Important: Vehicles that do not reach B2 Parking within {ThresholdMinutes} minutes
+    are subject to a penalty of KES {PenaltyAmount}.
         </strong>
       </div>
       <table>

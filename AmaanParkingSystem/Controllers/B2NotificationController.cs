@@ -72,6 +72,8 @@ namespace AmaanParkingSystem.Controllers
                 {
                     success = true,
                     isEnabled = _b2Service.IsEnabled,
+                    emailEnabled = _b2Service.EmailEnabled,
+                    penaltyEnabled = _b2Service.PenaltyEnabled,
                     thresholdMinutes = _b2Service.ThresholdMinutes,
                     cooldownMinutes = _b2Service.CooldownMinutes,
                     intervalMinutes = _b2Service.IntervalMinutes,
@@ -108,6 +110,16 @@ namespace AmaanParkingSystem.Controllers
             {
                 return Json(new { success = false, message = ex.Message });
             }
+        }
+
+        [HttpPost]
+        public IActionResult SetOption(string name, bool on)
+        {
+            if (name == "email") _b2Service.EmailEnabled = on;
+            else if (name == "penalty") _b2Service.PenaltyEnabled = on;
+            else return Json(new { success = false, message = "Unknown option" });
+
+            return Json(new { success = true, message = $"{name} {(on ? "ON" : "OFF")}" });
         }
 
         // ── POST: /B2Notification/UpdateSettings ────────────────────────────

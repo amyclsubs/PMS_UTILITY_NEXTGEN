@@ -185,6 +185,20 @@
                     </label>
                 </div>
 
+                <div class="d-flex justify-content-between align-items-center mb-3 p-3 rounded" style="background:#f8f9fa;">
+                    <div class="fw-semibold" style="font-size:14px;">Send Emails</div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="toggleEmail" onchange="setOption('email', this.checked)">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mb-3 p-3 rounded" style="background:#f8f9fa;">
+                    <div class="fw-semibold" style="font-size:14px;">Apply Penalty</div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="togglePenalty" onchange="setOption('penalty', this.checked)">
+                        <span class="slider"></span>
+                    </label>
+                </div>
                 <div class="row g-2 text-center mb-3">
                     <div class="col-6">
                         <div class="p-2 rounded" style="background:#e8f5e9;">
@@ -310,6 +324,8 @@
                     if (!res.success) return;
 
                     document.getElementById('toggleEnabled').checked = res.isEnabled;
+                    document.getElementById('toggleEmail').checked = res.emailEnabled;
+                    document.getElementById('togglePenalty').checked = res.penaltyEnabled;
                     document.getElementById('statusBadge').textContent = res.isEnabled ? 'ENABLED' : 'DISABLED';
                     document.getElementById('statusBadge').className = `status-badge ${res.isEnabled ? 'badge-enabled' : 'badge-disabled'}`;
 
@@ -477,6 +493,14 @@
         }
 
         // ── Toggle Enable/Disable ──────────────────────────────────────────────
+        function setOption(name, on) {
+            fetch(`/B2Notification/SetOption?name=${name}&on=${on}`, { method: 'POST' })
+                .then(r => r.json()).then(res => {
+                    showToast(res.message, res.success ? 'success' : 'danger');
+                    loadStatus();
+                });
+        }
+
         function toggleService(enable) {
             fetch('/B2Notification/SetEnabled', {
                 method: 'POST',
