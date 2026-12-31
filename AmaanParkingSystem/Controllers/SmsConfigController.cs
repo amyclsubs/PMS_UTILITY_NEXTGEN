@@ -57,7 +57,7 @@ namespace AmaanParkingSystem.Services
         private readonly ILogger<SmsNotificationService> _logger;
         private int? _startId;   // transactions up to this id are never texted
 
-        public bool AutoSend { get; set; } = false;   // resets to OFF on restart
+        public bool AutoSend { get; set; } = true;   // resets to OFF on restart
 
         public SmsNotificationService(IConnectionStringService connStr, ILogger<SmsNotificationService> logger)
         {
@@ -201,7 +201,7 @@ namespace AmaanParkingSystem.Controllers
         [HttpPost]
         public IActionResult SetAutoSend(bool on)
         {
-            if (IsOperator) return Json(new { success = false, message = "Access denied." });
+            if (IsOperator()) return Json(new { success = false, message = "Access denied." });
             _sms.AutoSend = on;
             return Json(new { success = true, message = on ? "Auto SMS ON" : "Auto SMS OFF" });
         }
@@ -209,7 +209,7 @@ namespace AmaanParkingSystem.Controllers
         [HttpPost]
         public async Task<IActionResult> SendTest(string mobile, string message)
         {
-            if (IsOperator) return Json(new { success = false, message = "Access denied." });
+            if (IsOperator()) return Json(new { success = false, message = "Access denied." });
 
             var number = SmsGateway.Normalize(mobile);
             if (number == null || string.IsNullOrWhiteSpace(message))

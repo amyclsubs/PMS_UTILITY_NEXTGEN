@@ -6,7 +6,7 @@ echo ========================================
 echo.
 
 REM Get project path
-set PROJECT_PATH=C:\Users\kgn\source\repos\PMS_UTILITY
+set PROJECT_PATH=C:\Users\NEXTGEN PARK\source\repos\PMS_UTILITY_NEXTGEN\AmaanParkingSystem
 set PUBLISH_PATH=C:\AmaanPMS
 
 echo [1/5] Stopping service...
@@ -19,7 +19,7 @@ taskkill /F /IM dotnet.exe 2>nul
 timeout /t 2 /nobreak >nul
 
 echo [3/5] Publishing new version...
-cd /d %PROJECT_PATH%
+cd /d "%PROJECT_PATH%"
 dotnet publish -c Release -o %PUBLISH_PATH% --force --no-cache
 
 if %ERRORLEVEL% NEQ 0 (
