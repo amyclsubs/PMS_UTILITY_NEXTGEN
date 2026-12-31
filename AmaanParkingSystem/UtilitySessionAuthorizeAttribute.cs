@@ -22,7 +22,8 @@ public class UtilitySessionAuthorizeAttribute : ActionFilterAttribute
     {
         "Backup",
         "EmailConfig",
-        "B2Notification"
+        "B2Notification",
+        "SmsConfig"
     };
 
     public override void OnActionExecuting(ActionExecutingContext context)

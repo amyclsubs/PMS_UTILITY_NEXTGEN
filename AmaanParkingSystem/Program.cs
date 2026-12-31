@@ -35,6 +35,8 @@ builder.Services.AddHostedService<MonthlyCompanyReportBackgroundService>();
 builder.Services.AddScoped<FocReportService>();
 builder.Services.AddSingleton<B2EntryNotificationService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<B2EntryNotificationService>());
+builder.Services.AddSingleton<SmsNotificationService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SmsNotificationService>());
 
 builder.Services.AddSession(options =>
 {
