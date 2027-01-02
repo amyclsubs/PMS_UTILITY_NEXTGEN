@@ -51,24 +51,13 @@ public class CardWiseReportController : BaseController
             month = req.Month,
             year = req.Year
         });
-        // car_exited has the transaction id only; the receipt is on the transaction
+        // car_exited has no receipt; it comes from the matching payment
         var rows = data.Select(r => (IDictionary<string, object>)r).ToList();
-        var ids = rows.Select(r => r.TryGetValue("transaction_id", out var v) ? v as string : null)
-            .Where(v => !string.IsNullOrEmpty(v)).Distinct().ToList();
-        if (ids.Count > 0)
-        {
-            var receipts = (await conn.QueryAsync<(string Id, string Receipt)>(@"
-                    SELECT transaction_id, mpesa_receipt_number
-                    FROM AMAAN_PMS.dbo.db_tbl_19_transactions
-                    WHERE mpesa_receipt_number > '' AND transaction_id IN @ids", new { ids }))
-                .GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.First().Receipt, StringComparer.OrdinalIgnoreCase);
-
-            foreach (var row in rows)
-                if (row.TryGetValue("transaction_id", out var id) && id is string key
-                    && receipts.TryGetValue(key, out var receipt))
-                    row["txn_mpesa_receipt"] = receipt;
-        }
+        var receipts = AmaanParkingSystem.Services.MpesaReceipts.Load(conn);
+        foreach (var row in rows)
+            if (row.TryGetValue("transaction_id", out var id) && id is string key
+                && receipts.TryGetValue(key, out var receipt))
+                row["txn_mpesa_receipt"] = receipt;
         return Json(rows);
     }
 }

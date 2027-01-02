@@ -229,6 +229,7 @@
                                         <tr>
                                             <th>#</th>
                                             <th>Transaction ID</th>
+                                            <th>M-Pesa Receipt</th>
                                             <th>Card Number</th>
                                             <th>Card Name</th>
                                             <th>Entry Time (DD-MM-YYYY HH:MM:SS)</th>
@@ -242,7 +243,7 @@
                                         </tr>
                                     </thead>
                                     <tbody id="exitedTransactionTableBody">
-                                        <tr><td colspan="12" class="text-center text-muted">Select date range and click "Show"</td></tr>
+                                        <tr><td colspan="13" class="text-center text-muted">Select date range and click "Show"</td></tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -399,6 +400,7 @@
                                         <tr>
                                             <th>#</th>
                                             <th>Transaction ID</th>
+                                            <th>M-Pesa Receipt</th>
                                             <th>Card Number</th>
                                             <th>Card Name</th>
                                             <th>Entry Time (DD-MM-YYYY HH:MM:SS)</th>
@@ -410,7 +412,7 @@
                                         </tr>
                                     </thead>
                                     <tbody id="transTransactionTableBody">
-                                        <tr><td colspan="10" class="text-center text-muted">Select date range and click "Show"</td></tr>
+                                        <tr><td colspan="11" class="text-center text-muted">Select date range and click "Show"</td></tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -851,7 +853,7 @@
             tbody.innerHTML = '';
 
             if (!transactions || transactions.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="12" class="text-center">No transactions found</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="13" class="text-center">No transactions found</td></tr>';
                 return;
             }
 
@@ -870,6 +872,7 @@
                 tr.innerHTML = `
                     <td>${index + 1}</td>
                     <td>${trans.transaction_id || 'N/A'}</td>
+                    <td data-receipt="${trans.transaction_id || ''}">-</td>
                     <td>${trans.cardno || 'N/A'}</td>
                     <td>${trans.card_name || 'N/A'}</td>
                     <td>${entryDateTime}</td>
@@ -883,6 +886,25 @@
                 `;
                 tbody.appendChild(tr);
             });
+            fillReceipts(tbody);
+        }
+
+        // fills the M-Pesa Receipt cells of one table after its rows are drawn
+        async function fillReceipts(tbody) {
+            const cells = [...tbody.querySelectorAll('td[data-receipt]')];
+            const ids = [...new Set(cells.map(c => c.dataset.receipt).filter(Boolean))];
+            if (!ids.length) return;
+            try {
+                const response = await fetch('/Collection/MpesaReceiptList', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(ids)
+                });
+                const receipts = await response.json();
+                cells.forEach(c => { c.textContent = receipts[c.dataset.receipt] || '-'; });
+            } catch (error) {
+                console.error('M-Pesa receipts:', error);
+            }
         }
 
         function populateTransactionTableTransactions(transactions) {
@@ -890,7 +912,7 @@
             tbody.innerHTML = '';
 
             if (!transactions || transactions.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="10" class="text-center">No transactions found</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="11" class="text-center">No transactions found</td></tr>';
                 return;
             }
 
@@ -903,6 +925,7 @@
                 tr.innerHTML = `
                     <td>${index + 1}</td>
                     <td>${trans.transaction_id || 'N/A'}</td>
+                    <td data-receipt="${trans.transaction_id || ''}">-</td>
                     <td>${trans.cardno || 'N/A'}</td>
                     <td>${trans.cardname || 'N/A'}</td>
                     <td>${entryDateTime}</td>
@@ -914,6 +937,7 @@
                 `;
                 tbody.appendChild(tr);
             });
+            fillReceipts(tbody);
         }
 
         // ═══════════════════════════════════════════════════════════════════
@@ -948,12 +972,12 @@
         // ═══════════════════════════════════════════════════════════════════
         function clearDailyExited() {
             document.getElementById('exitedPaymentSummaryBody').innerHTML = '<tr><td colspan="24" class="text-center text-muted">Select date range and click "Show"</td></tr>';
-            document.getElementById('exitedTransactionTableBody').innerHTML = '<tr><td colspan="12" class="text-center text-muted">Select date range and click "Show"</td></tr>';
+            document.getElementById('exitedTransactionTableBody').innerHTML = '<tr><td colspan="13" class="text-center text-muted">Select date range and click "Show"</td></tr>';
         }
 
         function clearDailyTransactions() {
             document.getElementById('transPaymentSummaryBody').innerHTML = '<tr><td colspan="24" class="text-center text-muted">Select date range and click "Show"</td></tr>';
-            document.getElementById('transTransactionTableBody').innerHTML = '<tr><td colspan="10" class="text-center text-muted">Select date range and click "Show"</td></tr>';
+            document.getElementById('transTransactionTableBody').innerHTML = '<tr><td colspan="11" class="text-center text-muted">Select date range and click "Show"</td></tr>';
         }
 
     </script>

@@ -164,6 +164,7 @@
                                             <th>#</th>
                                             <th>Hour</th>
                                             <th>Transaction ID</th>
+                                            <th>M-Pesa Receipt</th>
                                             <th>Card Number</th>
                                             <th>Card Name</th>
                                             <th>Entry Time (DD-MM-YYYY HH:MM:SS)</th>
@@ -177,7 +178,7 @@
                                         </tr>
                                     </thead>
                                     <tbody id="exTxnBody">
-                                        <tr><td colspan="13" class="text-center text-muted">Select date and click "Show"</td></tr>
+                                        <tr><td colspan="14" class="text-center text-muted">Select date and click "Show"</td></tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -245,7 +246,7 @@
                                         </tr>
                                     </thead>
                                     <tbody id="trSummaryBody">
-                                        <tr><td colspan="13" class="text-center text-muted">Select date and click "Show"</td></tr>
+                                        <tr><td colspan="14" class="text-center text-muted">Select date and click "Show"</td></tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -308,6 +309,7 @@
                                             <th>#</th>
                                             <th>Hour</th>
                                             <th>Transaction ID</th>
+                                            <th>M-Pesa Receipt</th>
                                             <th>Card Number</th>
                                             <th>Card Name</th>
                                             <th>Entry Time (DD-MM-YYYY HH:MM:SS)</th>
@@ -319,7 +321,7 @@
                                         </tr>
                                     </thead>
                                     <tbody id="trTxnBody">
-                                        <tr><td colspan="11" class="text-center text-muted">Select date and click "Show"</td></tr>
+                                        <tr><td colspan="12" class="text-center text-muted">Select date and click "Show"</td></tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -343,7 +345,7 @@
                 summaryCols: [['count', 'n'], ['cashCount', 'n'], ['cashAmount', 'c'], ['mpesaCount', 'n'], ['mpesaAmount', 'c'],
                     ['paybillCount', 'n'], ['paybillAmount', 'c'], ['focCount', 'n'], ['focAmount', 'c'],
                     ['otherCount', 'n'], ['otherAmount', 'c'], ['totalCharges', 'c'], ['discount', 'c'], ['totalPaid', 'c']],
-                txnColspan: 13
+                txnColspan: 14
             },
             trans: {
                 dateId: 'dateTrans', summaryBody: 'trSummaryBody', deviceBody: 'trDeviceBody', txnBody: 'trTxnBody',
@@ -351,7 +353,7 @@
                 summaryCols: [['count', 'n'], ['cashCount', 'n'], ['cashAmount', 'c'], ['mpesaCount', 'n'], ['mpesaAmount', 'c'],
                     ['paybillCount', 'n'], ['paybillAmount', 'c'], ['focCount', 'n'], ['focAmount', 'c'],
                     ['otherCount', 'n'], ['otherAmount', 'c'], ['totalPaid', 'c']],
-                txnColspan: 11
+                txnColspan: 12
             }
         };
 
@@ -524,6 +526,24 @@
             tbody.appendChild(totalRow);
         }
 
+        // fills the M-Pesa Receipt cells of one table after its rows are drawn
+        async function fillReceipts(tbody) {
+            const cells = [...tbody.querySelectorAll('td[data-receipt]')];
+            const ids = [...new Set(cells.map(c => c.dataset.receipt).filter(Boolean))];
+            if (!ids.length) return;
+            try {
+                const response = await fetch('/Collection/MpesaReceiptList', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(ids)
+                });
+                const receipts = await response.json();
+                cells.forEach(c => { c.textContent = receipts[c.dataset.receipt] || '-'; });
+            } catch (error) {
+                console.error('M-Pesa receipts:', error);
+            }
+        }
+
         function renderExitedTxns(cfg, txns) {
             const tbody = document.getElementById(cfg.txnBody);
             tbody.innerHTML = '';
@@ -537,6 +557,7 @@
                     <td>${i + 1}</td>
                     <td>${esc(t.hourLabel)}</td>
                     <td>${esc(t.transactionId) || 'N/A'}</td>
+                    <td data-receipt="${esc(t.transactionId)}">-</td>
                     <td>${esc(t.cardNo) || 'N/A'}</td>
                     <td>${esc(t.cardName) || 'N/A'}</td>
                     <td>${esc(t.entryTime)}</td>
@@ -549,6 +570,7 @@
                     <td>${esc(t.paySource) || 'N/A'}</td>`;
                 tbody.appendChild(tr);
             });
+            fillReceipts(tbody);
         }
 
         function renderTransTxns(cfg, txns) {
@@ -564,6 +586,7 @@
                     <td>${i + 1}</td>
                     <td>${esc(t.hourLabel)}</td>
                     <td>${esc(t.transactionId) || 'N/A'}</td>
+                    <td data-receipt="${esc(t.transactionId)}">-</td>
                     <td>${esc(t.cardNo) || 'N/A'}</td>
                     <td>${esc(t.cardName) || 'N/A'}</td>
                     <td>${esc(t.entryTime)}</td>
@@ -574,6 +597,7 @@
                     <td>${esc(t.status) || 'N/A'}</td>`;
                 tbody.appendChild(tr);
             });
+            fillReceipts(tbody);
         }
 
         function exportHourly(tab) {

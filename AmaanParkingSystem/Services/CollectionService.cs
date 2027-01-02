@@ -25,6 +25,15 @@ namespace AmaanParkingSystem.Services
             MpesaReceipts.AddTo(workbook, connection);
         }
 
+        public Dictionary<string, string> GetMpesaReceipts(IEnumerable<string> transactionIds)
+        {
+            using var connection = GetConnection();
+            var all = MpesaReceipts.Load(connection);
+            return transactionIds.Where(id => !string.IsNullOrEmpty(id) && all.ContainsKey(id))
+                .Distinct()
+                .ToDictionary(id => id, id => all[id]);
+        }
+
         private SqlConnection GetConnection()
         {
             var cs = _connStrService.GetConnectionString();

@@ -24,6 +24,21 @@ namespace AmaanParkingSystem.Controllers
             _logger = logger;
         }
 
+        /// <summary>Receipts for the transaction IDs shown on a collection page.</summary>
+        [HttpPost("/Collection/MpesaReceiptList")]
+        public IActionResult MpesaReceiptList([FromBody] List<string> ids)
+        {
+            try
+            {
+                return Json(_collectionService.GetMpesaReceipts(ids ?? new List<string>()));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Could not read M-Pesa receipts");
+                return Json(new Dictionary<string, string>());
+            }
+        }
+
         public IActionResult Daily()
         {
             return View();
