@@ -22,78 +22,6 @@
             margin: 0;
         }
 
-    .cf-badge {
-        font-size: 12px;
-        background: #fff3cd;
-        color: #7a5b00;
-        border: 1px solid #ffe69c;
-        border-radius: 20px;
-        padding: 3px 12px;
-    }
-
-    .cf-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 12px;
-        margin-bottom: 12px;
-    }
-
-    .cf-card {
-        background: #fff;
-        border: 1px solid #e3e7ed;
-        border-radius: 10px;
-        padding: 14px 16px;
-    }
-
-        .cf-card .cf-label {
-            font-size: 12px;
-            color: #6c757d;
-            text-transform: uppercase;
-            letter-spacing: .4px;
-        }
-
-        .cf-card .cf-value {
-            font-size: 24px;
-            font-weight: 700;
-            margin-top: 4px;
-            font-variant-numeric: tabular-nums;
-        }
-
-        .cf-card .cf-sub {
-            font-size: 12px;
-            color: #6c757d;
-        }
-
-    .cf-earn {
-        border-top: 4px solid #198754;
-    }
-
-        .cf-earn .cf-value {
-            color: #146c43;
-        }
-
-    .cf-filter {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        align-items: flex-end;
-        margin-bottom: 12px;
-    }
-
-        .cf-filter label {
-            display: block;
-            font-size: 12px;
-            color: #6c757d;
-            margin-bottom: 3px;
-        }
-
-    .cf-split {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        gap: 12px;
-        margin-bottom: 12px;
-    }
-
     .cf-panel {
         background: #fff;
         border: 1px solid #e3e7ed;
@@ -160,97 +88,21 @@
         font-size: 13px;
     }
 
-    @@media (max-width: 1100px) {
-        .cf-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        .cf-split {
-            grid-template-columns: minmax(0, 1fr);
-        }
-    }
-
-    @@media (max-width: 560px) {
-        .cf-grid {
-            grid-template-columns: minmax(0, 1fr);
-        }
-    }
 </style>
 
 <div class="cf-page">
     <div class="cf-head">
         <h2><i class="fas fa-coins"></i> Convenience Fee Report</h2>
-        <span class="cf-badge"><i class="fas fa-lock"></i> Internal analysis only</span>
     </div>
 
-    <!-- Fee earned (always up to today, not affected by the date filter) -->
-    <div class="cf-grid">
-        <div class="cf-card cf-earn"><div class="cf-label">Earned today</div><div class="cf-value" id="cfTodayFee">-</div><div class="cf-sub" id="cfTodayCount">&nbsp;</div></div>
-        <div class="cf-card cf-earn"><div class="cf-label">Earned this week</div><div class="cf-value" id="cfWeekFee">-</div><div class="cf-sub" id="cfWeekCount">&nbsp;</div></div>
-        <div class="cf-card cf-earn"><div class="cf-label">Earned this month</div><div class="cf-value" id="cfMonthFee">-</div><div class="cf-sub" id="cfMonthCount">&nbsp;</div></div>
-        <div class="cf-card cf-earn"><div class="cf-label">Earned this year</div><div class="cf-value" id="cfYearFee">-</div><div class="cf-sub" id="cfYearCount">&nbsp;</div></div>
-    </div>
-
-    <div class="cf-card cf-filter">
-        <div><label for="cfStart">From</label><input type="date" id="cfStart" class="form-control form-control-sm"></div>
-        <div><label for="cfEnd">To</label><input type="date" id="cfEnd" class="form-control form-control-sm"></div>
-        <button type="button" class="btn btn-primary btn-sm" id="cfShow"><i class="fas fa-search"></i> Show</button>
-        <button type="button" class="btn btn-success btn-sm" id="cfExport"><i class="fas fa-file-excel"></i> Export Excel</button>
-        <div class="btn-group btn-group-sm ms-auto" role="group">
-            <button type="button" class="btn btn-outline-secondary" data-range="today">Today</button>
-            <button type="button" class="btn btn-outline-secondary" data-range="week">This week</button>
-            <button type="button" class="btn btn-outline-secondary" data-range="month">This month</button>
-            <button type="button" class="btn btn-outline-secondary" data-range="year">This year</button>
-        </div>
-    </div>
+    <partial name="_ReportFilter" />
 
     <div class="alert alert-danger d-none" id="cfError"></div>
-
-    <!-- Totals of the selected date range -->
-    <div class="cf-grid">
-        <div class="cf-card"><div class="cf-label">Amount without fee</div><div class="cf-value" id="cfAmount">-</div><div class="cf-sub">Selected range</div></div>
-        <div class="cf-card"><div class="cf-label">Convenience fee</div><div class="cf-value text-success" id="cfFee">-</div><div class="cf-sub">Selected range</div></div>
-        <div class="cf-card"><div class="cf-label">Total collected</div><div class="cf-value" id="cfTotal">-</div><div class="cf-sub">Amount + fee</div></div>
-        <div class="cf-card"><div class="cf-label">Fee transactions</div><div class="cf-value" id="cfCount">-</div><div class="cf-sub" id="cfAllCount">&nbsp;</div></div>
-    </div>
-
-    <div class="cf-split">
-        <div class="cf-panel">
-            <div class="cf-panel-head">
-                <span>Earnings by period</span>
-                <div class="btn-group btn-group-sm" role="group">
-                    <button type="button" class="btn btn-outline-success active" data-group="day">Day</button>
-                    <button type="button" class="btn btn-outline-success" data-group="week">Week</button>
-                    <button type="button" class="btn btn-outline-success" data-group="month">Month</button>
-                    <button type="button" class="btn btn-outline-success" data-group="year">Year</button>
-                </div>
-            </div>
-            <div class="cf-scroll">
-                <table class="table table-sm table-striped">
-                    <thead><tr><th>Period</th><th class="cf-num">Fee txns</th><th class="cf-num">Amount</th><th class="cf-num">Fee</th><th class="cf-num">Total</th></tr></thead>
-                    <tbody id="cfPeriodBody"></tbody>
-                </table>
-            </div>
-        </div>
-        <div class="cf-panel">
-            <div class="cf-panel-head"><span>By type, source and pay mode</span></div>
-            <div class="cf-scroll">
-                <table class="table table-sm table-striped">
-                    <thead><tr><th>Type</th><th>Source</th><th>Pay mode</th><th class="cf-num">Count</th><th class="cf-num">Amount</th><th class="cf-num">Fee</th><th class="cf-num">Total</th></tr></thead>
-                    <tbody id="cfModeBody"></tbody>
-                </table>
-            </div>
-        </div>
-    </div>
 
     <div class="cf-panel">
         <div class="cf-panel-head">
             <span>Transaction Details</span>
             <div class="d-flex align-items-center gap-3 flex-wrap">
-                <div class="form-check form-switch mb-0">
-                    <input class="form-check-input" type="checkbox" id="cfFeeOnly" checked>
-                    <label class="form-check-label small fw-normal" for="cfFeeOnly">Only with fee</label>
-                </div>
                 <input type="search" id="cfSearch" class="form-control form-control-sm" style="width: 240px;" placeholder="Search plate, card, ID...">
             </div>
         </div>
@@ -302,11 +154,10 @@
             const dataUrl = '@Url.Action("Data", "ConvenienceFeeReport")';
             const exportUrl = '@Url.Action("Export", "ConvenienceFeeReport")';
             const pageSize = 100;
-            let rows = [], filtered = [], page = 0, group = 'day', requestNo = 0;
+            let rows = [], filtered = [], page = 0, requestNo = 0;
 
             const $ = id => document.getElementById(id);
             const pad = n => String(n).padStart(2, '0');
-            const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
             const money = v => Number(v || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
             const dmy = d => `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`;
@@ -317,128 +168,36 @@
             };
             const emptyRow = (cols, text) => `<tr><td colspan="${cols}" class="text-center text-muted py-3">${esc(text)}</td></tr>`;
 
-            function setRange(name) {
-                const end = new Date();
-                const start = new Date();
-                if (name === 'week') start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-                if (name === 'month') start.setDate(1);
-                if (name === 'year') start.setMonth(0, 1);
-                $('cfStart').value = iso(start);
-                $('cfEnd').value = iso(end);
-            }
-
-            function query() {
-                return `?startDate=${encodeURIComponent($('cfStart').value)}&endDate=${encodeURIComponent($('cfEnd').value)}`;
-            }
-
-            function validRange() {
-                const s = $('cfStart').value, e = $('cfEnd').value;
-                if (s && e && s <= e) return true;
-                showError('Please select a valid date range.');
-                return false;
-            }
-
             function showError(message) {
                 $('cfError').textContent = message || '';
                 $('cfError').classList.toggle('d-none', !message);
             }
 
             async function load() {
-                if (!validRange()) return;
                 const current = ++requestNo;
                 showError('');
                 $('cfRows').innerHTML = emptyRow(15, 'Loading...');
                 try {
-                    const response = await fetch(dataUrl + query(), { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
+                    const response = await fetch(dataUrl + ReportFilter.query(), { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
                     if (!(response.headers.get('content-type') || '').includes('application/json'))
                         throw new Error('Session expired. Please log in again.');
                     const result = await response.json();
                     if (current !== requestNo) return;
                     if (!result.success) throw new Error(result.message || 'Unable to load the report.');
                     rows = result.rows || [];
-                    renderEarnings(result.earnings);
                 } catch (error) {
                     if (current !== requestNo) return;
                     rows = [];
                     showError(error.message);
                 }
-                renderRange();
-            }
-
-            function renderEarnings(e) {
-                ['today', 'week', 'month', 'year'].forEach(key => {
-                    const name = key.charAt(0).toUpperCase() + key.slice(1);
-                    $(`cf${name}Fee`).textContent = 'KES ' + money(e[key + 'Fee']);
-                    $(`cf${name}Count`).textContent = `${e[key + 'Count']} paid transactions`;
-                });
-            }
-
-            function summarise(list, keyOf) {
-                const map = new Map();
-                list.forEach(r => {
-                    const key = keyOf(r);
-                    const item = map.get(key.id) || { ...key, count: 0, feeCount: 0, amount: 0, fee: 0 };
-                    item.count++;
-                    if (r.fee > 0) item.feeCount++;
-                    item.amount += r.amount;
-                    item.fee += r.fee;
-                    map.set(key.id, item);
-                });
-                return [...map.values()];
-            }
-
-            function periodKey(r) {
-                if (!r.createdOn) return { id: '', label: 'No date' };
-                const d = new Date(r.createdOn);
-                if (group === 'year') return { id: `${d.getFullYear()}`, label: `${d.getFullYear()}` };
-                if (group === 'month') return { id: iso(d).slice(0, 7), label: d.toLocaleString('en-GB', { month: 'long', year: 'numeric' }) };
-                if (group === 'week') {
-                    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-                    const last = new Date(d);
-                    last.setDate(last.getDate() + 6);
-                    return { id: iso(d), label: `${dmy(d)} to ${dmy(last)}` };
-                }
-                return { id: iso(d), label: dmy(d) };
-            }
-
-            function renderPeriods() {
-                const list = summarise(rows, periodKey).sort((a, b) => b.id.localeCompare(a.id));
-                $('cfPeriodBody').innerHTML = list.map(p => `<tr>
-                    <td>${esc(p.label)}</td><td class="cf-num">${p.feeCount}</td><td class="cf-num">${money(p.amount)}</td>
-                    <td class="cf-num text-success fw-bold">${money(p.fee)}</td><td class="cf-num">${money(p.amount + p.fee)}</td></tr>`).join('')
-                    || emptyRow(5, 'No data for this range');
-            }
-
-            function renderRange() {
-                const amount = rows.reduce((s, r) => s + r.amount, 0);
-                const fee = rows.reduce((s, r) => s + r.fee, 0);
-                $('cfAmount').textContent = 'KES ' + money(amount);
-                $('cfFee').textContent = 'KES ' + money(fee);
-                $('cfTotal').textContent = 'KES ' + money(amount + fee);
-                $('cfCount').textContent = rows.filter(r => r.fee > 0).length;
-                $('cfAllCount').textContent = `of ${rows.length} transactions`;
-
-                renderPeriods();
-
-                const modes = summarise(rows, r => ({
-                    id: [r.transactionType, r.source, r.payMode].join('|').toUpperCase(),
-                    type: r.transactionType || '-', source: r.source || '-', mode: r.payMode || '-'
-                })).sort((a, b) => b.fee - a.fee || b.amount - a.amount);
-                $('cfModeBody').innerHTML = modes.map(m => `<tr>
-                    <td>${esc(m.type)}</td><td>${esc(m.source)}</td><td>${esc(m.mode)}</td><td class="cf-num">${m.count}</td>
-                    <td class="cf-num">${money(m.amount)}</td><td class="cf-num text-success fw-bold">${money(m.fee)}</td>
-                    <td class="cf-num">${money(m.amount + m.fee)}</td></tr>`).join('')
-                    || emptyRow(7, 'No data for this range');
-
                 applyFilter();
             }
 
             function applyFilter() {
                 const term = $('cfSearch').value.trim().toLowerCase();
-                const feeOnly = $('cfFeeOnly').checked;
-                filtered = rows.filter(r => (!feeOnly || r.fee > 0) && (!term ||
+                filtered = rows.filter(r => !term ||
                     [r.transactionId, r.carPlate, r.cardNo, r.cardName, r.payMode, r.paymentSource]
-                        .some(v => String(v ?? '').toLowerCase().includes(term))));
+                        .some(v => String(v ?? '').toLowerCase().includes(term)));
                 page = 0;
                 const amount = filtered.reduce((s, r) => s + r.amount, 0);
                 const fee = filtered.reduce((s, r) => s + r.fee, 0);
@@ -465,22 +224,13 @@
                 $('cfNext').disabled = start + pageSize >= filtered.length;
             }
 
-            $('cfShow').addEventListener('click', load);
-            $('cfExport').addEventListener('click', () => { if (validRange()) window.location.href = exportUrl + query(); });
             $('cfSearch').addEventListener('input', applyFilter);
-            $('cfFeeOnly').addEventListener('change', applyFilter);
             $('cfPrev').addEventListener('click', () => { page--; renderRows(); });
             $('cfNext').addEventListener('click', () => { page++; renderRows(); });
-            document.querySelectorAll('[data-range]').forEach(b =>
-                b.addEventListener('click', () => { setRange(b.dataset.range); load(); }));
-            document.querySelectorAll('[data-group]').forEach(b =>
-                b.addEventListener('click', () => {
-                    group = b.dataset.group;
-                    document.querySelectorAll('[data-group]').forEach(x => x.classList.toggle('active', x === b));
-                    renderPeriods();
-                }));
+            ReportFilter.init('month', load, () => {
+                window.location.href = exportUrl + ReportFilter.query($('cfSearch').value);
+            });
 
-            setRange('month');
             load();
         })();
     </script>

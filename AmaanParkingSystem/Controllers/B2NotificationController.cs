@@ -1,7 +1,11 @@
 ﻿using AmaanParkingSystem.Services;
+using Dapper;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -224,6 +228,87 @@ namespace AmaanParkingSystem.Controllers
                 _logger.LogError($"B2 GetPendingCars Error: {ex.Message}");
                 return Json(new { success = false, message = ex.Message });
             }
+        }
+
+        // ── GET: /B2Notification/Records ────────────────────────────────────
+        [HttpGet]
+        public async Task<IActionResult> Records(string startDate, string endDate, string? search)
+        {
+            if (!ReportExport.TryRange(startDate, endDate, out var start, out var end))
+                return Json(new { success = false, message = "Please select a valid date range." });
+
+            try
+            {
+                var rows = await GetLogAsync(start, end, search);
+                return Json(new
+                {
+                    success = true,
+                    rows = rows.Select(r => new
+                    {
+                        time = Text(r.NotificationTime),
+                        cardNo = r.CardNo,
+                        cardName = r.CardName,
+                        carPlateNo = r.CarPlateNo,
+                        company = r.CompanyName,
+                        email = r.Email,
+                        entryTime = Text(r.EntryTime),
+                        status = r.Status
+                    })
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"B2 Records Error: {ex.Message}");
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        // ── GET: /B2Notification/Export ─────────────────────────────────────
+        [HttpGet]
+        public async Task<IActionResult> Export(string startDate, string endDate, string? search)
+        {
+            if (!ReportExport.TryRange(startDate, endDate, out var start, out var end))
+                return BadRequest("Please select a valid date range.");
+
+            var rows = await GetLogAsync(start, end, search);
+            var file = ReportExport.Build("B2 Notifications",
+                new[] { "Notification Time", "Card No", "Card Name", "Car Number", "Card Type",
+                        "Sub Company", "Email", "Entry Time", "Status" },
+                rows.Select(r => new object?[] { r.NotificationTime, r.CardNo, r.CardName, r.CarPlateNo,
+                    r.CardType, r.CompanyName, r.Email, r.EntryTime, r.Status }));
+
+            return File(file, ReportExport.ContentType, $"B2_Notifications_{start:yyyyMMdd}_{end:yyyyMMdd}.xlsx");
+        }
+
+        private static string Text(DateTime? value) =>
+            value?.ToString("dd-MM-yyyy HH:mm:ss", CultureInfo.InvariantCulture) ?? "";
+
+        private async Task<List<B2LogRow>> GetLogAsync(DateTime start, DateTime end, string? search)
+        {
+            using var conn = new SqlConnection(GetDynamicConnectionString());
+            return (await conn.QueryAsync<B2LogRow>(@"
+                SELECT NotificationTime, CardNo, CardName, CarPlateNo, CardType,
+                       CompanyName, Email, EntryTime, Status
+                FROM dbo.db_tbl_28_B2Notificationlog
+                WHERE NotificationTime >= @from AND NotificationTime < @to
+                  AND (@like IS NULL OR CarPlateNo LIKE @like OR CardNo LIKE @like OR CardName LIKE @like
+                       OR CompanyName LIKE @like OR Email LIKE @like)
+                ORDER BY NotificationTime DESC",
+                new { from = start, to = end.AddDays(1), like = ReportExport.Like(search) },
+                commandTimeout: 120)).ToList();
+        }
+
+        public class B2LogRow
+        {
+            public DateTime? NotificationTime { get; set; }
+            public string? CardNo { get; set; }
+            public string? CardName { get; set; }
+            public string? CarPlateNo { get; set; }
+            public string? CardType { get; set; }
+            public string? CompanyName { get; set; }
+            public string? Email { get; set; }
+            public DateTime? EntryTime { get; set; }
+            public string? Status { get; set; }
         }
 
         // ── Request Models ───────────────────────────────────────────────────

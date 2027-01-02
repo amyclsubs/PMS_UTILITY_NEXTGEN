@@ -239,27 +239,6 @@
                 </button>
             </div>
 
-            <!-- Notified Cards -->
-            <div class="settings-card">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <h6 class="fw-bold mb-0">📧 Notified Cards</h6>
-                    <div class="d-flex gap-2">
-                        <input type="text"
-                               id="notifiedSearch"
-                               class="form-control form-control-sm"
-                               placeholder="Search card / name" />
-                        <button class="btn btn-outline-secondary btn-sm" onclick="exportNotified()">
-                            <i class="bi bi-file-earmark-excel"></i> Export
-                        </button>
-                    </div>
-                </div>
-                <div style="font-size:12px;color:#6c757d;" class="mb-2">
-                    Each card gets <strong>one email per entry</strong>. Cards listed below have already been notified for their current entry and will not receive another email.
-                </div>
-                <div id="cooldownTableWrapper">
-                    <div class="text-center text-muted py-3" style="font-size:13px;">No cards notified yet</div>
-                </div>
-            </div>
         </div>
 
         <!-- ── RIGHT COLUMN ─────────────────────────────────────────────── -->
@@ -301,6 +280,23 @@
 
         </div>
     </div>
+
+    <div class="mt-3">
+    <partial name="_ReportFilter" />
+
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h6 class="fw-bold mb-0">Notification Records <span class="badge bg-secondary" id="recCount">0</span></h6>
+            <input type="search" id="recSearch" class="form-control form-control-sm" style="max-width:280px;" placeholder="Search car number, card, company...">
+        </div>
+        <div class="table-responsive" style="max-height:520px;">
+            <table class="table table-sm table-striped table-hover mb-0" style="font-size:12px;">
+                <thead class="table-light" style="position:sticky;top:0;"><tr><th>Notification Time</th><th>Card No</th><th>Card Name</th><th>Car Number</th><th>Sub Company</th><th>Email</th><th>Entry Time</th><th>Status</th></tr></thead>
+                <tbody id="recBody"></tbody>
+            </table>
+        </div>
+    </div>
+    </div>
 </div>
 
 @section Scripts {
@@ -312,9 +308,6 @@
             document.getElementById('toastMsg').textContent = msg;
             new bootstrap.Toast(toast, { delay: 4000 }).show();
         }
-
-        // global cache for notified cards (for search + export)
-        window._b2Notified = [];
 
         // ── Load Status ────────────────────────────────────────────────────────
         function loadStatus() {
@@ -339,125 +332,7 @@
                     document.getElementById('thresholdInput').value = res.thresholdMinutes;
                     window._b2Cooldown = res.cooldownMinutes;
 
-                    // cache notified data
-                    window._b2Notified = res.cooldowns || [];
-
-                    // render notified table
-                    const wrapper = document.getElementById('cooldownTableWrapper');
-                    if (!window._b2Notified || window._b2Notified.length === 0) {
-                        wrapper.innerHTML = '<div class="text-center text-muted py-3" style="font-size:13px;">No cards notified yet</div>';
-                    } else {
-                        renderNotifiedTable(window._b2Notified);
-                    }
                 });
-        }
-
-        function renderNotifiedTable(data) {
-            const wrapper = document.getElementById('cooldownTableWrapper');
-
-            const rows = data.map(c => {
-                const parts = (c.subCoId || '').split('|');
-                const cardNo = parts[0] || c.cardNo || '';
-                const entryId = parts[1]
-                    ? `<span class="text-muted" style="font-size:11px;">#${parts[1]}</span>`
-                    : '';
-
-                const status = c.status || 'Email Sent';
-                const isFail = status.toLowerCase().indexOf('fail') >= 0;
-                const badgeBg = isFail ? '#f8d7da' : '#d4edda';
-                const badgeText = isFail ? '#721c24' : '#155724';
-
-                return `
-                    <tr class="cooldown-row">
-                        <td>${cardNo} ${entryId}</td>
-                        <td>${c.cardName || ''}</td>
-                        <td>${c.subCompanyName || ''}</td>
-                        <td>${c.notificationTime || ''}</td>
-                        <td>
-                            <span class="badge" style="background:${badgeBg};color:${badgeText};font-size:11px;">
-                                ${status}
-                            </span>
-                        </td>
-                    </tr>`;
-            }).join('');
-
-            wrapper.innerHTML = `
-                <div style="max-height:220px;overflow-y:auto;">
-                    <table class="table table-sm mb-0">
-                        <thead style="position:sticky;top:0;background:#f8f9fa;">
-                            <tr>
-                                <th style="font-size:12px;">Card No</th>
-                                <th style="font-size:12px;">Card Name</th>
-                                <th style="font-size:12px;">Sub Company</th>
-                                <th style="font-size:12px;">Notification Time</th>
-                                <th style="font-size:12px;">Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>${rows}</tbody>
-                    </table>
-                </div>`;
-        }
-
-        // search on notified cards
-        document.addEventListener('input', function (e) {
-            if (e.target && e.target.id === 'notifiedSearch') {
-                const q = e.target.value.toLowerCase();
-                if (!window._b2Notified) return;
-
-                const filtered = window._b2Notified.filter(c => {
-                    const cardNo = (c.cardNo || '').toLowerCase();
-                    const cardName = (c.cardName || '').toLowerCase();
-                    const subCo = (c.subCompanyName || '').toLowerCase();
-                    return cardNo.indexOf(q) >= 0 || cardName.indexOf(q) >= 0 || subCo.indexOf(q) >= 0;
-                });
-
-                if (filtered.length === 0) {
-                    document.getElementById('cooldownTableWrapper').innerHTML =
-                        '<div class="text-center text-muted py-3" style="font-size:13px;">No matching records</div>';
-                } else {
-                    renderNotifiedTable(filtered);
-                }
-            }
-        });
-
-        // simple CSV export
-        function exportNotified() {
-            if (!window._b2Notified || window._b2Notified.length === 0) {
-                showToast('No notified cards to export.', 'warning');
-                return;
-            }
-
-            const rows = [
-                ['Card No', 'Card Name', 'Card Type', 'Sub Company', 'Email', 'Entry Time', 'Notification Time', 'Status']
-            ];
-
-            window._b2Notified.forEach(c => {
-                rows.push([
-                    c.cardNo || '',
-                    c.cardName || '',
-                    c.cardType || '',
-                    c.subCompanyName || '',
-                    c.email || '',
-                    c.entryTime || '',
-                    c.notificationTime || '',
-                    c.status || ''
-                ]);
-            });
-
-            const csv = rows
-                .map(r => r.map(x => `"${(x || '').replace(/"/g, '""')}"`).join(','))
-                .join('\r\n');
-
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'B2_Notified_Cards.csv';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
         }
 
         // ── Load Pending Cars ──────────────────────────────────────────────────
@@ -541,6 +416,7 @@
                         btn.innerHTML = '<i class="bi bi-play-fill"></i> Run Check Now';
                         loadStatus();
                         loadPendingCars();
+                        loadRecords();
                     }, 1500);
                 });
         }
@@ -558,6 +434,40 @@
         // ── Auto-refresh every 30 seconds ─────────────────────────────────────
         loadStatus();
         loadPendingCars();
-        setInterval(() => { loadStatus(); loadPendingCars(); }, 30000);
+        setInterval(() => { loadStatus(); loadPendingCars(); loadRecords(); }, 30000);
+
+        const recEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const recMessage = text => `<tr><td colspan="8" class="text-center text-muted py-3">${recEsc(text)}</td></tr>`;
+        const recSearch = document.getElementById('recSearch');
+        let recRequest = 0, recTimer;
+
+        async function loadRecords() {
+            const current = ++recRequest;
+            try {
+                const response = await fetch('/B2Notification/Records' + ReportFilter.query(recSearch.value),
+                    { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
+                if (!(response.headers.get('content-type') || '').includes('application/json'))
+                    throw new Error('Session expired. Please log in again.');
+                const res = await response.json();
+                if (current !== recRequest) return;
+                if (!res.success) throw new Error(res.message || 'Unable to load records.');
+                document.getElementById('recCount').textContent = res.rows.length;
+                document.getElementById('recBody').innerHTML = res.rows.map(r =>
+                    `<tr><td class="text-nowrap">${recEsc(r.time)}</td><td>${recEsc(r.cardNo)}</td><td>${recEsc(r.cardName)}</td><td>${recEsc(r.carPlateNo)}</td>
+                     <td>${recEsc(r.company)}</td><td>${recEsc(r.email)}</td><td class="text-nowrap">${recEsc(r.entryTime)}</td>
+                     <td><span class="badge bg-${(r.status || '').includes('Fail') ? 'danger' : 'success'}">${recEsc(r.status)}</span></td></tr>`
+                ).join('') || recMessage('No records found');
+            } catch (error) {
+                if (current !== recRequest) return;
+                document.getElementById('recCount').textContent = 0;
+                document.getElementById('recBody').innerHTML = recMessage(error.message);
+            }
+        }
+
+        recSearch.addEventListener('input', () => { clearTimeout(recTimer); recTimer = setTimeout(loadRecords, 300); });
+        ReportFilter.init('today', loadRecords, () => {
+            window.location.href = '/B2Notification/Export' + ReportFilter.query(recSearch.value);
+        });
+        loadRecords();
     </script>
 }

@@ -2,6 +2,7 @@ using AmaanParkingSystem.Services;
 using Dapper;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 
@@ -103,7 +104,8 @@ namespace AmaanParkingSystem.Services
 
             var rows = await conn.QueryAsync<SmsTransaction>(@"
                 SELECT t.id, t.transaction_id, t.car_plate_no, t.cardno, t.transaction_type, t.paidamount,
-                       t.validation_time, t.revalidation_time, t.mpesa_receipt_number, t.Mpesa_Mobile_number
+                       t.validation_time, t.revalidation_time, t.mpesa_receipt_number, t.Mpesa_Mobile_number,
+                       ISNULL(TRY_CONVERT(decimal(18,2), t.convenience_fee), 0) AS convenience_fee
                 FROM dbo.db_tbl_19_transactions t
                 WHERE t.id > @StartId
                   AND t.transaction_type IN ('Validation','Revalidation')
@@ -117,12 +119,8 @@ namespace AmaanParkingSystem.Services
                 if (!AutoSend) return;
 
                 var mobile = SmsGateway.Normalize(t.Mpesa_Mobile_number);
-                var when = string.Equals(t.transaction_type, "Revalidation", StringComparison.OrdinalIgnoreCase)
-                    ? t.revalidation_time : t.validation_time;
                 var plate = string.IsNullOrWhiteSpace(t.car_plate_no) ? t.cardno : t.car_plate_no;
-                var reference = string.IsNullOrWhiteSpace(t.mpesa_receipt_number) ? t.transaction_id : t.mpesa_receipt_number;
-                var message = $"Payment of KES {t.paidamount:0.00} received for {plate}. " +
-                              $"Your parking is validated at {when ?? DateTime.Now:HH:mm dd-MMM}. Ref: {reference}.";
+                var message = BuildMessage(plate, (t.paidamount ?? 0) + t.convenience_fee);   // what the customer actually paid
 
                 // logged BEFORE sending, so a failure can never cause repeat sends
                 var logId = await conn.ExecuteScalarAsync<int>(@"
@@ -141,6 +139,12 @@ namespace AmaanParkingSystem.Services
             }
         }
 
+        public static string BuildMessage(string? plate, decimal amount) =>
+            "Greetings from Aman PMS!\n\n" +
+            $"vehicle {plate} is VALIDATED. Received: KES {amount.ToString("0.00", CultureInfo.InvariantCulture)}. " +
+            "Exit within 15 minutes.\n\n" +
+            "Thank you!\naman-pms.com";
+
         private class SmsTransaction
         {
             public int id { get; set; }
@@ -149,6 +153,7 @@ namespace AmaanParkingSystem.Services
             public string? cardno { get; set; }
             public string? transaction_type { get; set; }
             public decimal? paidamount { get; set; }
+            public decimal convenience_fee { get; set; }
             public DateTime? validation_time { get; set; }
             public DateTime? revalidation_time { get; set; }
             public string? mpesa_receipt_number { get; set; }
@@ -177,10 +182,6 @@ namespace AmaanParkingSystem.Controllers
             {
                 using var conn = new SqlConnection(GetDynamicConnectionString());
                 await conn.ExecuteAsync(SmsNotificationService.EnsureTableSql);
-                var log = await conn.QueryAsync(@"
-                    SELECT TOP 20 CONVERT(NVARCHAR(19), created_on, 120) AS time, mobile, message, status, response
-                    FROM dbo.db_tbl_31_sms_log ORDER BY id DESC");
-
                 return Json(new
                 {
                     success = true,
@@ -188,14 +189,84 @@ namespace AmaanParkingSystem.Controllers
                     apiUrl = SmsGateway.ApiUrl,
                     partnerId = SmsGateway.PartnerId,
                     shortCode = SmsGateway.ShortCode,
-                    apiKey = "••••" + SmsGateway.ApiKey[^4..],
-                    log
+                    apiKey = "••••" + SmsGateway.ApiKey[^4..]
                 });
             }
             catch (Exception ex)
             {
                 return Json(new { success = false, message = ex.Message });
             }
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Records(string startDate, string endDate, string? search)
+        {
+            if (!ReportExport.TryRange(startDate, endDate, out var start, out var end))
+                return Json(new { success = false, message = "Please select a valid date range." });
+
+            try
+            {
+                var rows = await GetLogAsync(start, end, search);
+                return Json(new
+                {
+                    success = true,
+                    rows = rows.Select(r => new
+                    {
+                        time = r.CreatedOn.ToString("dd-MM-yyyy HH:mm:ss", CultureInfo.InvariantCulture),
+                        mobile = r.Mobile,
+                        message = r.Message,
+                        status = r.Status,
+                        response = r.Response
+                    })
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Export(string startDate, string endDate, string? search)
+        {
+            if (!ReportExport.TryRange(startDate, endDate, out var start, out var end))
+                return BadRequest("Please select a valid date range.");
+
+            var rows = await GetLogAsync(start, end, search);
+            var file = ReportExport.Build("SMS",
+                new[] { "Date & Time", "Mobile", "Message", "Status", "Gateway Response" },
+                rows.Select(r => new object?[] { r.CreatedOn, r.Mobile, r.Message, r.Status, r.Response }));
+
+            return File(file, ReportExport.ContentType, $"SMS_{start:yyyyMMdd}_{end:yyyyMMdd}.xlsx");
+        }
+
+        private async Task<List<SmsLogRow>> GetLogAsync(DateTime start, DateTime end, string? search)
+        {
+            using var conn = new SqlConnection(GetDynamicConnectionString());
+            await conn.ExecuteAsync(SmsNotificationService.EnsureTableSql);
+
+            // numbers are stored as 2547..., so a search typed as 07... must match too
+            var text = (search ?? "").Trim();
+            var local = Regex.IsMatch(text, @"^0[17]\d*$") ? "%254" + text.Substring(1) + "%" : null;
+
+            return (await conn.QueryAsync<SmsLogRow>(@"
+                SELECT created_on AS CreatedOn, mobile AS Mobile, message AS Message,
+                       status AS Status, response AS Response
+                FROM dbo.db_tbl_31_sms_log
+                WHERE created_on >= @from AND created_on < @to
+                  AND (@like IS NULL OR mobile LIKE @like OR message LIKE @like OR mobile LIKE @local)
+                ORDER BY id DESC",
+                new { from = start, to = end.AddDays(1), like = ReportExport.Like(search), local },
+                commandTimeout: 120)).ToList();
+        }
+
+        public class SmsLogRow
+        {
+            public DateTime CreatedOn { get; set; }
+            public string? Mobile { get; set; }
+            public string? Message { get; set; }
+            public string? Status { get; set; }
+            public string? Response { get; set; }
         }
 
         [HttpPost]

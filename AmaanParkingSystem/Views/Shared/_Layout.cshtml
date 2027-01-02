@@ -372,6 +372,7 @@
         .main-content {
             margin-left: var(--sidebar-width);
             flex: 1;
+            min-width: 0;   /* many open tabs must not widen the page */
             display: flex;
             flex-direction: column;
             transition: margin-left 0.3s ease;
@@ -847,14 +848,11 @@
                             <i class="fas fa-cash-register"></i> Pay Station Cash Log
                         </a>
                     </li>
-                    @if (isAdmin)
-                    {
-                        <li class="sidebar-submenu-item">
-                            <a href="/ConvenienceFeeReport" class="sidebar-submenu-link" data-tab-title="Convenience Fee Report" data-tab-icon="fas fa-coins">
-                                <i class="fas fa-coins"></i> Convenience Fee Report
-                            </a>
-                        </li>
-                    }
+                    <li class="sidebar-submenu-item">
+                        <a href="/ConvenienceFeeReport" class="sidebar-submenu-link" data-tab-title="Convenience Fee Report" data-tab-icon="fas fa-coins">
+                            <i class="fas fa-coins"></i> Convenience Fee Report
+                        </a>
+                    </li>
                 </ul>
             </li>
 
