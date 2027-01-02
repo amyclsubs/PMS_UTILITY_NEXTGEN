@@ -106,6 +106,57 @@ namespace AmaanParkingSystem.Controllers
             }
         }
 
+        [HttpPost]
+        public async Task<IActionResult> ExportToExcel([FromBody] TopUpReportRequest request)
+        {
+            try
+            {
+                using var conn = new SqlConnection(GetDynamicConnectionString());
+                var sources = request.PaymentSources ?? new List<string>();
+
+                var sql = @"
+                    SELECT created_on, transaction_id, mpesa_receipt_number, car_parkers_sub_co_id,
+                           car_parkers_sub_co_name, paidamount, payment_source, operator_name,
+                           transaction_status, Remark, created_by
+                    FROM [AMAAN_PMS].[dbo].[db_tbl_19_transactions]
+                    WHERE transaction_type = 'TOP-UP'
+                      AND (@StartDate IS NULL OR CAST(created_on AS DATE) >= @StartDate)
+                      AND (@EndDate IS NULL OR CAST(created_on AS DATE) <= @EndDate)
+                      AND (@SubCompanyId IS NULL OR car_parkers_sub_co_id = @SubCompanyId)";
+                if (sources.Count > 0) sql += " AND payment_source IN @Sources";
+                sql += " ORDER BY created_on DESC";
+
+                var rows = (await conn.QueryAsync<dynamic>(sql, new
+                {
+                    request.StartDate,
+                    request.EndDate,
+                    SubCompanyId = string.IsNullOrEmpty(request.SubCompanyId?.ToString()) ? null : request.SubCompanyId,
+                    Sources = sources
+                })).ToList();
+
+                var lines = rows.Select(r => new object?[]
+                {
+                    (object?)r.created_on, (object?)r.transaction_id, (object?)r.mpesa_receipt_number,
+                    (object?)r.car_parkers_sub_co_id, (object?)r.car_parkers_sub_co_name, (object?)r.paidamount,
+                    (object?)r.payment_source, (object?)r.operator_name, (object?)r.transaction_status,
+                    (object?)r.Remark, (object?)r.created_by
+                }).ToList();
+
+                var file = AmaanParkingSystem.Services.ReportExport.Build("Top-Ups", new[]
+                {
+                    "Date & Time", "Transaction ID", "M-Pesa Receipt", "Sub Company ID", "Sub Company",
+                    "Amount (KES)", "Payment Source", "Operator", "Status", "Remark", "Created By"
+                }, lines);
+
+                return File(file, AmaanParkingSystem.Services.ReportExport.ContentType, "TopUp_Report.xlsx");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Top-up export failed");
+                return StatusCode(500, ex.Message);
+            }
+        }
+
         [HttpGet]
         public async Task<IActionResult> GetSubCompanies()
         {

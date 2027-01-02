@@ -565,7 +565,7 @@
 
         // 1. TOP-UP section
         ws_data[r++] = ['TOP-UP'];
-        ws_data[r] = ['Payment Date', 'Payment Amount', 'Payment Mode', 'Remark'];
+        ws_data[r] = ['Payment Date', 'Payment Amount', 'Payment Mode', 'Remark', 'M-Pesa Receipt'];
         topUpHeaderRow = r;
         r++;
 
@@ -575,7 +575,8 @@
                     formatDate(row.payment_date),
                     (row.payment_amount ?? 0) + ' KES',
                     row.payment_mode ?? '',
-                    row.remark ?? ''
+                    row.remark ?? '',
+                    row.mpesa_receipt ?? ''
                 ];
             });
         }

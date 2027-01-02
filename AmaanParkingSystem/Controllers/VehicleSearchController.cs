@@ -158,6 +158,7 @@ namespace AmaanParkingSystem.Controllers
                 if (!wb.Worksheets.Any()) return BadRequest("No tables selected.");
 
                 using var ms = new MemoryStream();
+                AmaanParkingSystem.Services.MpesaReceipts.AddTo(wb, conn);
                 wb.SaveAs(ms);
                 return File(ms.ToArray(),
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

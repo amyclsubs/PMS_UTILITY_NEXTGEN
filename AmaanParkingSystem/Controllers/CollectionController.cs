@@ -375,6 +375,7 @@ namespace AmaanParkingSystem.Controllers
                     reportSheet.Column(2).Width = 20;
 
                     using var stream = new MemoryStream();
+                    _collectionService.AddMpesaReceipts(workbook);
                     workbook.SaveAs(stream);
                     stream.Position = 0;
                     var fileName = $"DAY_REPORT_{start:dd-MMM-yyyy}_to_{end:dd-MMM-yyyy}_{DateTime.Now:HH-mm-ss}.xlsx";
@@ -1167,6 +1168,7 @@ namespace AmaanParkingSystem.Controllers
                 // SAVE FILE
                 // ============================================================
                 using var stream = new MemoryStream();
+                _collectionService.AddMpesaReceipts(workbook);
                 workbook.SaveAs(stream);
                 stream.Position = 0;
 
@@ -1756,6 +1758,7 @@ namespace AmaanParkingSystem.Controllers
             // SAVE
             // ============================================================
             using var stream = new MemoryStream();
+            _collectionService.AddMpesaReceipts(workbook);
             workbook.SaveAs(stream);
             stream.Position = 0;
             var fileName = $"MonthlyTransactionsReport_{CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(month)}_{year}.xlsx";
@@ -2081,6 +2084,7 @@ namespace AmaanParkingSystem.Controllers
                 ts.Columns().AdjustToContents();
 
                 using var stream = new MemoryStream();
+                _collectionService.AddMpesaReceipts(workbook);
                 workbook.SaveAs(stream);
                 stream.Position = 0;
                 var fileName = $"HOURLY_REPORT_{d:dd-MMM-yyyy}_{DateTime.Now:HH-mm-ss}.xlsx";
@@ -2353,6 +2357,7 @@ namespace AmaanParkingSystem.Controllers
                 ts.Columns().AdjustToContents();
 
                 using var stream = new MemoryStream();
+                _collectionService.AddMpesaReceipts(workbook);
                 workbook.SaveAs(stream);
                 stream.Position = 0;
                 var fileName = $"HOURLY_TRANSACTION_REPORT_{d:dd-MMM-yyyy}_{DateTime.Now:HH-mm-ss}.xlsx";
@@ -2621,6 +2626,7 @@ namespace AmaanParkingSystem.Controllers
                     headers, data, new[] { 4, 6, 8, 10, 14, 15, 16, 17 });
 
                 using var stream = new MemoryStream();
+                _collectionService.AddMpesaReceipts(workbook);
                 workbook.SaveAs(stream);
                 stream.Position = 0;
                 return File(stream.ToArray(),
@@ -2661,6 +2667,7 @@ namespace AmaanParkingSystem.Controllers
                     headers, data, new[] { 5, 7, 9, 11, 13, 15, 16, 17 });
 
                 using var stream = new MemoryStream();
+                _collectionService.AddMpesaReceipts(workbook);
                 workbook.SaveAs(stream);
                 stream.Position = 0;
                 return File(stream.ToArray(),
@@ -3035,6 +3042,7 @@ namespace AmaanParkingSystem.Controllers
 
                 // Save and return
                 using var stream = new MemoryStream();
+                _collectionService.AddMpesaReceipts(workbook);
                 workbook.SaveAs(stream);
                 stream.Position = 0;
                 var fileName = $"TRANSACTION_REPORT_{start:dd-MMM-yyyy}_to_{end:dd-MMM-yyyy}_{DateTime.Now:HH-mm-ss}.xlsx";

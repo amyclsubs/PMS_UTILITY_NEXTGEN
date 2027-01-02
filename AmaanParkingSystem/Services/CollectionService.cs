@@ -19,6 +19,12 @@ namespace AmaanParkingSystem.Services
             _connStrService = connStrService;
         }
 
+        public void AddMpesaReceipts(ClosedXML.Excel.XLWorkbook workbook)
+        {
+            using var connection = GetConnection();
+            MpesaReceipts.AddTo(workbook, connection);
+        }
+
         private SqlConnection GetConnection()
         {
             var cs = _connStrService.GetConnectionString();

@@ -67,7 +67,7 @@ namespace AmaanParkingSystem.Controllers
                 var rows = await GetRowsAsync(connection, start, end);
                 var term = (search ?? "").Trim();
                 if (term.Length > 0)
-                    rows = rows.Where(r => new[] { r.TransactionId, r.CarPlate, r.CardNo, r.CardName, r.PayMode, r.PaymentSource }
+                    rows = rows.Where(r => new[] { r.TransactionId, r.MpesaReceipt, r.CarPlate, r.CardNo, r.CardName, r.PayMode, r.PaymentSource }
                         .Any(v => v != null && v.Contains(term, StringComparison.OrdinalIgnoreCase))).ToList();
 
                 return File(BuildExcel(rows), ReportExport.ContentType,
@@ -110,6 +110,7 @@ namespace AmaanParkingSystem.Controllers
             var sql = $@"
                 SELECT
                     transaction_id      AS TransactionId,
+                    mpesa_receipt_number AS MpesaReceipt,
                     car_plate_no        AS CarPlate,
                     cardno              AS CardNo,
                     cardname            AS CardName,
@@ -172,17 +173,17 @@ namespace AmaanParkingSystem.Controllers
         {
             var lines = rows.Select(r => new object?[]
             {
-                r.CreatedOn, r.TransactionId, r.TransactionType, r.CarPlate, r.CardNo, r.CardName,
+                r.CreatedOn, r.TransactionId, r.MpesaReceipt, r.TransactionType, r.CarPlate, r.CardNo, r.CardName,
                 r.EntryTime, r.ValidationTime, r.PayMode, r.PaymentSource, r.Status,
                 r.Amount, r.Fee, r.Amount + r.Fee
             }).ToList();
 
-            lines.Add(new object?[] { "TOTAL", "", "", "", "", "", "", "", "", "", "",
+            lines.Add(new object?[] { "TOTAL", "", "", "", "", "", "", "", "", "", "", "",
                 rows.Sum(r => r.Amount), rows.Sum(r => r.Fee), rows.Sum(r => r.Amount + r.Fee) });
 
             return ReportExport.Build("Convenience Fee", new[]
             {
-                "Date & Time", "Transaction ID", "Type", "Car Plate", "Card Number", "Card Name",
+                "Date & Time", "Transaction ID", "M-Pesa Receipt", "Type", "Car Plate", "Card Number", "Card Name",
                 "Entry Time", "Validation Time", "Pay Mode", "Payment Source", "Status",
                 "Amount (KES)", "Convenience Fee (KES)", "Total (KES)"
             }, lines);
@@ -193,6 +194,7 @@ namespace AmaanParkingSystem.Controllers
         public class FeeRow
         {
             public string? TransactionId { get; set; }
+            public string? MpesaReceipt { get; set; }
             public string? CarPlate { get; set; }
             public string? CardNo { get; set; }
             public string? CardName { get; set; }

@@ -46,7 +46,7 @@
     }
 
         .cf-scroll.cf-tall {
-            max-height: 560px;
+            max-height: none;
         }
 
     .cf-panel table {
@@ -113,6 +113,7 @@
                         <th>#</th>
                         <th>Date &amp; Time</th>
                         <th>Transaction ID</th>
+                        <th>M-Pesa Receipt</th>
                         <th>Type</th>
                         <th>Car Plate</th>
                         <th>Card Number</th>
@@ -130,7 +131,7 @@
                 <tbody id="cfRows"></tbody>
                 <tfoot>
                     <tr>
-                        <td colspan="12" class="cf-num">Total of listed rows (KES)</td>
+                        <td colspan="13" class="cf-num">Total of listed rows (KES)</td>
                         <td class="cf-num" id="cfFootAmount">0.00</td>
                         <td class="cf-num" id="cfFootFee">0.00</td>
                         <td class="cf-num" id="cfFootTotal">0.00</td>
@@ -176,7 +177,7 @@
             async function load() {
                 const current = ++requestNo;
                 showError('');
-                $('cfRows').innerHTML = emptyRow(15, 'Loading...');
+                $('cfRows').innerHTML = emptyRow(16, 'Loading...');
                 try {
                     const response = await fetch(dataUrl + ReportFilter.query(), { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
                     if (!(response.headers.get('content-type') || '').includes('application/json'))
@@ -196,7 +197,7 @@
             function applyFilter() {
                 const term = $('cfSearch').value.trim().toLowerCase();
                 filtered = rows.filter(r => !term ||
-                    [r.transactionId, r.carPlate, r.cardNo, r.cardName, r.payMode, r.paymentSource]
+                    [r.transactionId, r.mpesaReceipt, r.carPlate, r.cardNo, r.cardName, r.payMode, r.paymentSource]
                         .some(v => String(v ?? '').toLowerCase().includes(term)));
                 page = 0;
                 const amount = filtered.reduce((s, r) => s + r.amount, 0);
@@ -211,18 +212,29 @@
                 const start = page * pageSize;
                 const visible = filtered.slice(start, start + pageSize);
                 $('cfRows').innerHTML = visible.map((r, i) => `<tr>
-                    <td>${start + i + 1}</td><td>${dateTime(r.createdOn)}</td><td>${esc(r.transactionId || '-')}</td>
+                    <td>${start + i + 1}</td><td>${dateTime(r.createdOn)}</td><td>${esc(r.transactionId || '-')}</td><td>${esc(r.mpesaReceipt || '-')}</td>
                     <td>${esc(r.transactionType || '-')}</td><td>${esc(r.carPlate || '-')}</td><td>${esc(r.cardNo || '-')}</td>
                     <td>${esc(r.cardName || '-')}</td><td>${dateTime(r.entryTime)}</td><td>${dateTime(r.validationTime)}</td>
                     <td>${esc(r.payMode || '-')}</td><td>${esc(r.paymentSource || '-')}</td><td>${esc(r.status || '-')}</td>
                     <td class="cf-num">${money(r.amount)}</td><td class="cf-num text-success fw-bold">${money(r.fee)}</td>
                     <td class="cf-num">${money(r.amount + r.fee)}</td></tr>`).join('')
-                    || emptyRow(15, 'No transactions found');
+                    || emptyRow(16, 'No transactions found');
                 $('cfPageInfo').textContent = filtered.length
                     ? `Showing ${start + 1} to ${start + visible.length} of ${filtered.length}` : 'Showing 0';
                 $('cfPrev').disabled = page === 0;
                 $('cfNext').disabled = start + pageSize >= filtered.length;
             }
+
+            // the table fills the rest of the window and scrolls inside it
+            function fitTable() {
+                const box = document.querySelector('.cf-scroll.cf-tall');
+                const top = box.getBoundingClientRect().top + window.scrollY;
+                const pager = document.querySelector('.cf-pager').offsetHeight;
+                box.style.height = Math.max(360, window.innerHeight - top - pager - 16) + 'px';
+            }
+            window.addEventListener('resize', fitTable);
+            window.addEventListener('load', fitTable);
+            fitTable();
 
             $('cfSearch').addEventListener('input', applyFilter);
             $('cfPrev').addEventListener('click', () => { page--; renderRows(); });

@@ -44,7 +44,7 @@ namespace AmaanParkingSystem.Controllers
                 t.paidamount as payment_amount,
                 t.payment_source as payment_mode,
                 t.cardname as card_name,
-                t.Remark as remark
+                t.Remark as remark, t.mpesa_receipt_number as mpesa_receipt
                 FROM [AMAAN_PMS].[dbo].[db_tbl_19_transactions] t
                 INNER JOIN [AMAAN_PMS].[dbo].[db_tbl_08_parkers_company] sc
                 ON t.car_parkers_sub_co_id = sc.car_parkers_sub_co_id
@@ -328,7 +328,7 @@ namespace AmaanParkingSystem.Controllers
                 // Get Top-UP data
                 string topUpSql = @"
                     SELECT t.created_on as payment_date, t.paidamount as payment_amount,
-                           t.payment_source as payment_mode, t.Remark as remark
+                           t.payment_source as payment_mode, t.Remark as remark, t.mpesa_receipt_number as mpesa_receipt
                     FROM [AMAAN_PMS].[dbo].[db_tbl_19_transactions] t
                     INNER JOIN [AMAAN_PMS].[dbo].[db_tbl_08_parkers_company] sc
                         ON t.car_parkers_sub_co_id = sc.car_parkers_sub_co_id
@@ -436,8 +436,9 @@ namespace AmaanParkingSystem.Controllers
                 worksheet.Cell(row, 2).Value = "Payment Amount";
                 worksheet.Cell(row, 3).Value = "Payment Mode";
                 worksheet.Cell(row, 4).Value = "Remark";
-                worksheet.Range(row, 1, row, 4).Style.Font.Bold = true;
-                worksheet.Range(row, 1, row, 4).Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.LightGray;
+                worksheet.Cell(row, 5).Value = "M-Pesa Receipt";
+                worksheet.Range(row, 1, row, 5).Style.Font.Bold = true;
+                worksheet.Range(row, 1, row, 5).Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.LightGray;
                 row++;
 
                 foreach (var item in topUpData)
@@ -446,6 +447,7 @@ namespace AmaanParkingSystem.Controllers
                     worksheet.Cell(row, 2).Value = $"{item.payment_amount ?? 0} KES";
                     worksheet.Cell(row, 3).Value = item.payment_mode ?? "";
                     worksheet.Cell(row, 4).Value = item.remark ?? "";
+                    worksheet.Cell(row, 5).Value = (string)(item.mpesa_receipt ?? "");
                     row++;
                 }
 
